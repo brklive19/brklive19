@@ -1630,6 +1630,8 @@ if (liveRef){
   try {
     onValue(liveRef, snap => { const d = snap.val(); if (d) applyData(d); },
       err => console.warn("Firebase error:", err));
+    const selectedMatchId = new URLSearchParams(location.search).get("match") || new URLSearchParams(location.search).get("matchId") || "";
+    if(selectedMatchId) onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(selectedMatchId)),snap=>{const d=snap.val();if(d && String(d.matchId||selectedMatchId)===String(selectedMatchId)) applyData(d);},err=>console.warn("Firebase match listener:",err));
   } catch(e){ console.warn("Firebase listener failed", e); }
 }
 
