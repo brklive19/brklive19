@@ -1468,6 +1468,8 @@ function renderButtonBottomDisplay(S,mode){
 
 function render(S){
   if(!S)return;
+  const __expectedMatch = new URLSearchParams(location.search).get('match') || new URLSearchParams(location.search).get('matchId') || '';
+  if (__expectedMatch && String(S.matchId || '') !== String(__expectedMatch)) return;
   lastState=S;
   window.BRKLIVE19_DATA=S;
   try{ if(window.BRKLIVE19_UPDATE_FULL_DISPLAY) window.BRKLIVE19_UPDATE_FULL_DISPLAY(S); }catch(e){}
@@ -1513,8 +1515,8 @@ function showEvent(type){
   clearTimeout(showEvent.timer);showEvent.timer=setTimeout(()=>{$("eventAnim").classList.remove("show");$("eventAnim").style.display="none";},4000);
 }
 
-onValue(ref(db,"liveScore"),snap=>{const S=snap.val();if(S){render(S);if(S.broadcast?.active&&S.broadcast.id!==lastBroadcastId){lastBroadcastId=S.broadcast.id;showEvent(S.broadcast.type||S.broadcast.text)}}});
 const selectedMatchId = new URLSearchParams(location.search).get("match") || new URLSearchParams(location.search).get("matchId") || "";
+if(!selectedMatchId) onValue(ref(db,"liveScore"),snap=>{const S=snap.val();if(S){render(S);if(S.broadcast?.active&&S.broadcast.id!==lastBroadcastId){lastBroadcastId=S.broadcast.id;showEvent(S.broadcast.type||S.broadcast.text)}}});
 if(selectedMatchId) onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(selectedMatchId)),snap=>{const d=snap.val();if(d && String(d.matchId||selectedMatchId)===String(selectedMatchId)){render(d);if(d.broadcast?.active&&d.broadcast.id!==lastBroadcastId){lastBroadcastId=d.broadcast.id;showEvent(d.broadcast.type||d.broadcast.text)}}},err=>console.warn("Firebase match listener:",err));
 
 setInterval(()=>{
