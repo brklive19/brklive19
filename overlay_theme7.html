@@ -1734,7 +1734,7 @@ function dsSummary(d){
    ============================================================ */
 function ingest(packet){
   if(!packet || typeof packet !== 'object') return;
-  if(MATCH_ID && packet.matchId && String(packet.matchId) !== String(MATCH_ID)) return;
+  if(MATCH_ID && String(packet.matchId || '') !== String(MATCH_ID)) return;
 
   const stamp = num(packet.updatedAt || packet.__bridgeUpdatedAt || 0);
   if(stamp && stamp < lastStamp) return;
@@ -1801,7 +1801,7 @@ window.addEventListener('storage', e => {
     });
     const db = getDatabase(app);
 
-    onValue(ref(db, 'liveScore'), snap => {
+    if(!MATCH_ID) onValue(ref(db, 'liveScore'), snap => {
       const v = snap.val();
       if(v) ingest(v);
     }, err => console.warn('Firebase liveScore error', err));
