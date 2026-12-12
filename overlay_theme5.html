@@ -1615,6 +1615,8 @@ function render(){
    ============================================================ */
 function applyData(data){
   if (!data || typeof data !== "object") return;
+  const __expectedMatch = new URLSearchParams(location.search).get('match') || new URLSearchParams(location.search).get('matchId') || '';
+  if (__expectedMatch && String(data.matchId || '') !== String(__expectedMatch)) return;
   const incomingVersion = Number(data.__bridgeUpdatedAt || data.updatedAt || data.overlayControlAt || 0);
   if (incomingVersion && incomingVersion < lastDataVersion) return;
   if (incomingVersion) lastDataVersion = incomingVersion;
@@ -1628,9 +1630,9 @@ function applyData(data){
 
 if (liveRef){
   try {
-    onValue(liveRef, snap => { const d = snap.val(); if (d) applyData(d); },
-      err => console.warn("Firebase error:", err));
     const selectedMatchId = new URLSearchParams(location.search).get("match") || new URLSearchParams(location.search).get("matchId") || "";
+    if(!selectedMatchId) onValue(liveRef, snap => { const d = snap.val(); if (d) applyData(d); },
+      err => console.warn("Firebase error:", err));
     if(selectedMatchId) onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(selectedMatchId)),snap=>{const d=snap.val();if(d && String(d.matchId||selectedMatchId)===String(selectedMatchId)) applyData(d);},err=>console.warn("Firebase match listener:",err));
   } catch(e){ console.warn("Firebase listener failed", e); }
 }
@@ -1646,7 +1648,7 @@ function pollLocal(){
     if (tick && tick !== lastLocalTick){
       lastLocalTick = tick;
       const raw = localStorage.getItem("brklive19_liveScore") || localStorage.getItem("brklive19_last_liveScore");
-      if (raw) applyData(JSON.parse(raw));
+      if (raw) { const d=JSON.parse(raw); if (!selectedMatchId || String(d.matchId||"")===String(selectedMatchId)) applyData(d); }
     }
   } catch(e){}
 }
