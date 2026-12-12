@@ -1306,15 +1306,37 @@ body.theme-theme2 .fow-screen * {
     publishLocalBridge(data);
     syncScoreToIndex();
     try {
-      if (firebaseReady && liveRef) {
-        await set(liveRef, data);
-        try { if (S.matchId && liveMatchRef) await set(liveMatchRef(S.matchId), data); } catch(e) { console.warn("Per-match live channel unavailable", e); }
+      // Keep the selected match identity on every packet. The per-match path
+      // is the authoritative channel for overlays opened with ?match=<id>.
+      data.matchId = String(S.matchId || new URLSearchParams(location.search).get("match") || "");
+      const cloudWrites = [];
+      if (firebaseReady && db) {
+        if (data.matchId && liveMatchRef) {
+          cloudWrites.push(set(liveMatchRef(data.matchId), data).then(
+            () => ({path:"liveScoreByMatch", ok:true}),
+            error => ({path:"liveScoreByMatch", ok:false, error})
+          ));
+        }
+        if (liveRef) {
+          cloudWrites.push(set(liveRef, data).then(
+            () => ({path:"liveScore", ok:true}),
+            error => ({path:"liveScore", ok:false, error})
+          ));
+        }
       }
-      // Publish again after cloud sync so the display gets a fresh packet immediately.
+      const results = await Promise.all(cloudWrites);
+      const failed = results.filter(x => !x.ok);
+      if (failed.length) {
+        failed.forEach(x => console.error("Firebase write failed at " + x.path + ":", x.error));
+        const el=$("status"); if(el){el.textContent="⚠️ FIREBASE SYNC ERROR — CHECK DATABASE RULES";el.className="status";}
+      } else if (results.length) {
+        const el=$("status"); if(el){el.textContent="🟢 FIREBASE LIVE SYNC CONNECTED";el.className="status ok";}
+      }
+      // Publish again after cloud sync so same-origin display tabs refresh immediately.
       publishLocalBridge(data);
     } catch (error) {
       console.error('Firebase save failed:', error);
-      const el=$("status"); if(el){el.textContent="🟢 LOCAL LIVE BRIDGE ACTIVE";el.className="status";}
+      const el=$("status"); if(el){el.textContent="⚠️ FIREBASE SYNC ERROR — CHECK DATABASE RULES";el.className="status";}
     } finally { syncing=false; }
   }
 
