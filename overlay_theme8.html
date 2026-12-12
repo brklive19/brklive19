@@ -739,8 +739,7 @@ try { scorerChannel  = new BroadcastChannel('BRKLIVE19_SCORER_DATA'); } catch(e)
 
         // If this overlay was opened for a specific match, do not display
         // another match's Firebase record.
-        if (requestedMatchId && data.matchId &&
-            String(data.matchId) !== String(requestedMatchId)) return;
+        if (requestedMatchId && String(data.matchId || "") !== String(requestedMatchId)) return;
 
         try {
           receiveScorerData(data);
@@ -751,8 +750,8 @@ try { scorerChannel  = new BroadcastChannel('BRKLIVE19_SCORER_DATA'); } catch(e)
         }
       }
 
-      // Primary compatibility channel.
-      dbMod.onValue(primaryRef, snap => {
+      // Use the global channel only when no match was selected.
+      if (!requestedMatchId) dbMod.onValue(primaryRef, snap => {
         acceptFirebasePacket(snap.val(), "liveScore");
       }, err => console.warn("BRKLIVE19 Firebase liveScore error:", err));
 
@@ -1533,6 +1532,8 @@ function playEntryAnim(el){
 function updateOverlay(raw){
   const d = normalizeScorerData(raw);
   if (!d) return;
+  const __expectedMatch = new URLSearchParams(location.search).get('match') || new URLSearchParams(location.search).get('matchId') || '';
+  if (__expectedMatch && String(d.matchId || '') !== String(__expectedMatch)) return;
 
   /* Dedup identical packets */
   const hash = packetHash(d);
