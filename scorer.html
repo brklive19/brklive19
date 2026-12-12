@@ -1302,13 +1302,14 @@ body.theme-theme2 .fow-screen * {
       teamBScore:S.battingTeam === "B" ? S.runs : S.firstInnings.runs,
       teamAShort:teamShort('A'), teamBShort:teamShort('B'), battingShort:teamShort(S.battingTeam), bowlingShort:teamShort(S.bowlingTeam)
     };
+    // Set match identity BEFORE publishing locally or over BroadcastChannel.
+    // Overlays opened for a match reject packets without this exact ID.
+    data.matchId = String(S.matchId || new URLSearchParams(location.search).get("match") || "");
     // ALWAYS publish locally first. This is the primary same-device scorer -> overlay bridge.
     publishLocalBridge(data);
     syncScoreToIndex();
     try {
-      // Keep the selected match identity on every packet. The per-match path
-      // is the authoritative channel for overlays opened with ?match=<id>.
-      data.matchId = String(S.matchId || new URLSearchParams(location.search).get("match") || "");
+      // The per-match path is authoritative for overlays opened with ?match=<id>.
       const cloudWrites = [];
       if (firebaseReady && db) {
         if (data.matchId && liveMatchRef) {
@@ -2594,13 +2595,16 @@ body.theme-theme2 .fow-screen * {
   const bridged = loadMatchFromUrl() || loadMatchBridge();
 
   // ---- Firebase listener ----
-  if (liveRef) {
-    onValue(liveRef, snapshot => {
+  // A selected match must never be overwritten by the legacy global record.
+  const selectedFirebaseMatchId = String(S.matchId || new URLSearchParams(location.search).get("match") || "");
+  const scorerReadRef = selectedFirebaseMatchId && liveMatchRef ? liveMatchRef(selectedFirebaseMatchId) : liveRef;
+  if (scorerReadRef) {
+    onValue(scorerReadRef, snapshot => {
       const data = snapshot.val();
       if (!data) { render(); return; }
 
-      // Ignore live data belonging to a different match.
-      if (S.matchId && data.matchId && data.matchId !== S.matchId) return;
+      // Strictly accept only the selected match in match-specific mode.
+      if (selectedFirebaseMatchId && String(data.matchId || "") !== selectedFirebaseMatchId) return;
 
       if (syncing) return;
 
