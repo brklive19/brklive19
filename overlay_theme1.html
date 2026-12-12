@@ -2091,7 +2091,7 @@ function findAnimationCommand(data){
 }
 function accept(data){
  if(!data||typeof data!=="object")return;
- if(matchId&&data.matchId&&String(data.matchId)!==String(matchId))return;
+ if(matchId&&String(data.matchId||"")!==String(matchId))return;
  const names=data.playerNames||data.players||{};
  S={...data};
  S.striker=S.striker||data.strikerName||names.striker||data.batsman1||data.b1||"";
@@ -2119,8 +2119,8 @@ function readLocal(){
   try{const raw=localStorage.getItem(key);if(raw&&raw!==lastPacketKey){lastPacketKey=raw;accept(JSON.parse(raw));}}catch(e){}
  }
 }
-onValue(ref(db,"liveScore"),snap=>{if(snap.exists())accept(snap.val());},err=>console.error("Firebase liveScore listener:",err));
-if(matchId)onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(matchId)),snap=>{if(snap.exists())accept(snap.val());},err=>console.error("Firebase match listener:",err));
+if(matchId){onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(matchId)),snap=>{if(snap.exists())accept(snap.val());},err=>console.error("Firebase match listener:",err));}
+else{onValue(ref(db,"liveScore"),snap=>{if(snap.exists())accept(snap.val());},err=>console.error("Firebase liveScore listener:",err));}
 // Scorer versions may publish button animations as separate realtime fields.
 for(const eventPath of ["animationCommand","lastAnimation","overlayAnimation","buttonAction","lastButtonAction","eventCommand"]){
  onValue(ref(db,"liveScore/"+eventPath),snap=>{
