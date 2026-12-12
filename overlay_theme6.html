@@ -1237,6 +1237,8 @@
     }
 
     function render(data) {
+      const __expectedMatch = new URLSearchParams(location.search).get('match') || new URLSearchParams(location.search).get('matchId') || '';
+      if (__expectedMatch && String(data?.matchId || '') !== String(__expectedMatch)) return;
       if (!data) {
         hideAllScreens();
         return;
@@ -1692,11 +1694,11 @@
     }
 
     if (liveRef) {
-      onValue(liveRef, snapshot => {
+      const selectedMatchId = new URLSearchParams(location.search).get("match") || new URLSearchParams(location.search).get("matchId") || "";
+      if(!selectedMatchId) onValue(liveRef, snapshot => {
         const data = snapshot.val();
         if (data) render(data);
       });
-      const selectedMatchId = new URLSearchParams(location.search).get("match") || new URLSearchParams(location.search).get("matchId") || "";
       if(selectedMatchId) onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(selectedMatchId)),snapshot=>{const data=snapshot.val();if(data && String(data.matchId||selectedMatchId)===String(selectedMatchId)) render(data);},err=>console.warn("Firebase match listener:",err));
     }
 
