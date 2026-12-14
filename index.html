@@ -1566,15 +1566,15 @@ body.theme-theme2 .fow-screen * {
         <div class="modal-content">
             <h2>🔐 LOGIN</h2>
             <div class="form-group">
-                <label>Username</label>
-                <input type="text" id="loginUsername" placeholder="Enter username" autocomplete="username" />
+                <label>Email Address</label>
+                <input type="email" id="loginEmail" placeholder="Enter registered email" autocomplete="email" />
             </div>
             <div class="form-group">
                 <label>Password</label>
                 <input type="password" id="loginPassword" placeholder="Enter password" autocomplete="current-password" />
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:4px 0 12px;font-size:13px;">
-                <label style="display:flex;align-items:center;gap:7px;cursor:pointer;margin:0;"><input type="checkbox" id="rememberLogin" style="width:auto;"> Save ID &amp; Password</label>
+                <label style="display:flex;align-items:center;gap:7px;cursor:pointer;margin:0;"><input type="checkbox" id="rememberLogin" style="width:auto;"> Remember email</label>
                 <a href="#" id="forgotPasswordLink">Forgot Password?</a>
             </div>
             <div class="modal-actions">
@@ -1608,9 +1608,10 @@ body.theme-theme2 .fow-screen * {
             <div class="form-group"><label>Username</label><input type="text" id="registerUsername" placeholder="Choose a username" /></div>
             <div class="form-group"><label>Email</label><input type="email" id="registerEmail" placeholder="Enter your email" /></div>
             <div class="form-group"><label>Password</label><input type="password" id="registerPassword" placeholder="Create a password" /></div>
-            <div class="form-group"><label>Confirm Password</label><input type="password" id="registerConfirmPassword" placeholder="Confirm your password" /></div>
+            <div class="form-group"><label>Confirm Password</label><input type="password" id="registerConfirmPassword" placeholder="Confirm your password" autocomplete="new-password" /></div>
+            <div class="form-group" id="registerOtpGroup" style="display:none;"><label>Email verification code</label><input type="text" id="registerOtp" placeholder="Enter 6-digit email OTP" inputmode="numeric" maxlength="6" autocomplete="one-time-code" /></div>
             <div class="modal-actions">
-                <button class="btn btn-primary" id="registerSubmitBtn">Register</button>
+                <button class="btn btn-primary" id="registerSubmitBtn">Send Email OTP</button>
                 <button class="btn btn-secondary" id="registerCancelBtn">Cancel</button>
             </div>
             <div class="register-link">Already have an account? <a id="showLoginLink">Login Here</a></div>
@@ -2223,6 +2224,8 @@ body.theme-theme2 .fow-screen * {
     <!-- ============================================================ -->
     <!-- ===== SCRIPT ===== -->
     <!-- ============================================================ -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
     <script>
         (function() {
             'use strict';
@@ -2321,29 +2324,38 @@ body.theme-theme2 .fow-screen * {
                 });
             });
 
-            // ── AUTH ──
+            // ── FIREBASE AUTH + EMAIL OTP ──
+            const OTP_API = 'https://flat-mode-08f8.bikashranjankumar.workers.dev';
+            const firebaseConfig = {
+                apiKey: "AIzaSyBLWq1bqJ32F2cg3mqYQ0uwXcS3zvTA3A4",
+                authDomain: "brklive19-2bab4.firebaseapp.com",
+                databaseURL: "https://brklive19-2bab4-default-rtdb.asia-southeast1.firebasedatabase.app",
+                projectId: "brklive19-2bab4",
+                storageBucket: "brklive19-2bab4.firebasestorage.app",
+                messagingSenderId: "294058533898",
+                appId: "1:294058533898:web:4996705937e969939cabf3",
+                measurementId: "G-RW18E7LVEX"
+            };
             let currentUser = null;
-
-            function loadAuth() {
-                try {
-                    const data = localStorage.getItem('brklive_user');
-                    if (data) {
-                        const parsed = JSON.parse(data);
-                        // Remove the old built-in Admin account/session.
-                        if (parsed && String(parsed.username || '').toLowerCase() === 'admin') {
-                            localStorage.removeItem('brklive_user');
-                            currentUser = null;
-                            updateAuthUI();
-                            return false;
-                        }
-                        currentUser = parsed;
-                        updateAuthUI();
-                        return true;
-                    }
-                } catch {}
-                currentUser = null;
-                updateAuthUI();
-                return false;
+            let firebaseAuth = null;
+            let pendingOtpEmail = '';
+            let registrationOtpSent = false;
+            try {
+                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+                firebaseAuth = firebase.auth();
+                firebaseAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+                firebaseAuth.onAuthStateChanged(user => {
+                    currentUser = user ? {
+                        uid: user.uid,
+                        email: user.email || '',
+                        username: user.displayName || (user.email || '').split('@')[0],
+                        fullName: user.displayName || (user.email || '').split('@')[0]
+                    } : null;
+                    updateAuthUI();
+                });
+            } catch (err) {
+                console.error('Firebase initialization error:', err);
+                toast('Firebase could not start. Check Firebase setup.', 'error');
             }
 
             function requireLogin() {
@@ -2352,17 +2364,13 @@ body.theme-theme2 .fow-screen * {
                 toast('🔐 Please log in to use BRKLIVE19.', 'error');
                 return false;
             }
-
-            // Every application action is locked until the user is logged in.
             document.addEventListener('click', function(e) {
                 if (currentUser) return;
-                const allowed = e.target.closest('#loginBtn,#loginModal,#registerModal,#overlayThemeModal,[data-auth-public="true"]');
+                const allowed = e.target.closest('#loginBtn,#loginModal,#registerModal,#forgotPasswordModal,#overlayThemeModal,[data-auth-public="true"]');
                 if (allowed) return;
                 const action = e.target.closest('button,a,input,select,textarea,[data-nav],[data-page]');
                 if (!action) return;
-                e.preventDefault();
-                e.stopPropagation();
-                requireLogin();
+                e.preventDefault(); e.stopPropagation(); requireLogin();
             }, true);
 
             function updateAuthUI() {
@@ -2370,112 +2378,116 @@ body.theme-theme2 .fow-screen * {
                 const userBadge = document.getElementById('userBadge');
                 const userNameDisplay = document.getElementById('userNameDisplay');
                 const userAvatar = document.getElementById('userAvatar');
-
+                if (!loginBtn || !userBadge) return;
                 if (currentUser) {
-                    loginBtn.style.display = 'none';
-                    userBadge.style.display = 'flex';
-                    userNameDisplay.textContent = currentUser.fullName || currentUser.username;
-                    userAvatar.textContent = (currentUser.fullName || currentUser.username).charAt(0).toUpperCase();
-                } else {
-                    loginBtn.style.display = 'inline-block';
-                    userBadge.style.display = 'none';
-                }
+                    loginBtn.style.display = 'none'; userBadge.style.display = 'flex';
+                    userNameDisplay.textContent = currentUser.fullName || currentUser.username || currentUser.email;
+                    userAvatar.textContent = (currentUser.fullName || currentUser.username || currentUser.email).charAt(0).toUpperCase();
+                } else { loginBtn.style.display = 'inline-block'; userBadge.style.display = 'none'; }
+            }
+            function friendlyAuthError(err) {
+                const map = {
+                    'auth/email-already-in-use':'This email is already registered.',
+                    'auth/invalid-email':'Please enter a valid email address.',
+                    'auth/weak-password':'Use a password with at least 6 characters.',
+                    'auth/user-not-found':'No account exists with this email.',
+                    'auth/wrong-password':'Incorrect email or password.',
+                    'auth/invalid-credential':'Incorrect email or password.',
+                    'auth/too-many-requests':'Too many attempts. Please try again later.',
+                    'auth/network-request-failed':'Network error. Check your internet connection.'
+                };
+                return map[err.code] || err.message || 'Something went wrong. Please try again.';
+            }
+            async function otpRequest(path, payload) {
+                const response = await fetch(OTP_API + path, {
+                    method:'POST', headers:{'Content-Type':'application/json'},
+                    body:JSON.stringify(payload)
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.success) throw new Error(data.message || data.error || 'Email verification service failed.');
+                return data;
             }
 
-            document.getElementById('loginBtn').addEventListener('click', function() {
-                openModal('loginModal');
-            });
-
+            document.getElementById('loginBtn').addEventListener('click', () => openModal('loginModal'));
             document.getElementById('loginCancelBtn').addEventListener('click', () => closeModal('loginModal'));
             document.getElementById('forgotPasswordLink').addEventListener('click', e => {
                 e.preventDefault(); closeModal('loginModal');
-                document.getElementById('forgotIdentity').value = document.getElementById('loginUsername').value.trim();
+                document.getElementById('forgotIdentity').value = document.getElementById('loginEmail').value.trim();
                 openModal('forgotPasswordModal');
             });
             document.getElementById('forgotCancelBtn').addEventListener('click', () => closeModal('forgotPasswordModal'));
             document.getElementById('backToLoginLink').addEventListener('click', e => { e.preventDefault(); closeModal('forgotPasswordModal'); openModal('loginModal'); });
-            document.getElementById('resetPasswordBtn').addEventListener('click', () => {
-                const identity = document.getElementById('forgotIdentity').value.trim().toLowerCase();
-                const np = document.getElementById('forgotNewPassword').value, cp = document.getElementById('forgotConfirmPassword').value;
-                if (!identity || !np || !cp) { toast('Please fill all fields', 'error'); return; }
-                if (np !== cp) { toast('Passwords do not match', 'error'); return; }
-                let users=[]; try { users=JSON.parse(localStorage.getItem('brklive_users')||'[]'); } catch {}
-                const found=users.find(u=>String(u.username).toLowerCase()===identity || String(u.email).toLowerCase()===identity);
-                if (!found) { toast('No registered user found', 'error'); return; }
-                found.password=np; localStorage.setItem('brklive_users',JSON.stringify(users));
-                closeModal('forgotPasswordModal'); openModal('loginModal'); toast('Password reset successfully. Please login.','success');
+            document.getElementById('resetPasswordBtn').addEventListener('click', async () => {
+                const email = document.getElementById('forgotIdentity').value.trim();
+                if (!email) { toast('Enter your registered email.', 'error'); return; }
+                try { await firebaseAuth.sendPasswordResetEmail(email); closeModal('forgotPasswordModal'); toast('Password reset link sent to your email.', 'success'); }
+                catch (err) { toast(friendlyAuthError(err), 'error'); }
             });
-
-            document.getElementById('showRegisterLink').addEventListener('click', e => {
-                e.preventDefault();
-                closeModal('loginModal');
-                openModal('registerModal');
-            });
+            document.getElementById('showRegisterLink').addEventListener('click', e => { e.preventDefault(); closeModal('loginModal'); openModal('registerModal'); });
             document.getElementById('registerCancelBtn').addEventListener('click', () => closeModal('registerModal'));
-            document.getElementById('showLoginLink').addEventListener('click', e => {
-                e.preventDefault();
-                closeModal('registerModal');
-                openModal('loginModal');
+            document.getElementById('showLoginLink').addEventListener('click', e => { e.preventDefault(); closeModal('registerModal'); openModal('loginModal'); });
+
+            document.getElementById('loginSubmitBtn').addEventListener('click', async () => {
+                const email = document.getElementById('loginEmail').value.trim();
+                const password = document.getElementById('loginPassword').value;
+                if (!email || !password) { toast('Enter your email and password.', 'error'); return; }
+                try {
+                    const credential = await firebaseAuth.signInWithEmailAndPassword(email, password);
+                    const user = credential.user;
+                    if (document.getElementById('rememberLogin').checked) localStorage.setItem('brklive_saved_email', email);
+                    else localStorage.removeItem('brklive_saved_email');
+                    currentUser = {uid:user.uid,email:user.email,username:user.displayName || email.split('@')[0],fullName:user.displayName || email.split('@')[0]};
+                    updateAuthUI(); closeModal('loginModal'); toast('Welcome back to BRKLIVE19!', 'success');
+                } catch (err) { toast(friendlyAuthError(err), 'error'); }
             });
 
-            document.getElementById('loginSubmitBtn').addEventListener('click', function() {
-                const username = document.getElementById('loginUsername').value.trim();
-                const password = document.getElementById('loginPassword').value.trim();
-                if (!username || !password) { toast('Please fill all fields', 'error'); return; }
-                let users = [];
-                try { users = JSON.parse(localStorage.getItem('brklive_users') || '[]'); } catch {}
-                const found = users.find(u => u.username === username && u.password === password);
-                if (found) {
-                    currentUser = { username: found.username, fullName: found.fullName, email: found.email };
-                    localStorage.setItem('brklive_user', JSON.stringify(currentUser));
-                    if (document.getElementById('rememberLogin')?.checked) localStorage.setItem('brklive_saved_login', JSON.stringify({username:found.username,password:found.password}));
-                    else localStorage.removeItem('brklive_saved_login');
-                    updateAuthUI();
-                    closeModal('loginModal');
-                    toast('Welcome back ' + (found.fullName || username) + '!', 'success');
-                    return;
-                }
-                toast('Invalid username or password', 'error');
-            });
-
-            async function sendRegistrationEmail(user) {
-                // A silent email sender requires a configured backend/email provider.
-                // This browser-only build opens a pre-filled confirmation email to the registered address.
-                try { const subject=encodeURIComponent('BRKLIVE19 - Registration Successful'); const body=encodeURIComponent(`Hello ${user.fullName},\\n\\nYour BRKLIVE19 registration was successful.\\n\\nUsername: ${user.username}\\n\\nThank you for registering with BRKLIVE19.`); window.open(`mailto:${user.email}?subject=${subject}&body=${body}`,'_blank'); } catch(e) {}
-            }
-
-            document.getElementById('registerSubmitBtn').addEventListener('click', function() {
+            document.getElementById('registerSubmitBtn').addEventListener('click', async () => {
                 const fullName = document.getElementById('registerFullName').value.trim();
                 const username = document.getElementById('registerUsername').value.trim();
-                const email = document.getElementById('registerEmail').value.trim();
+                const email = document.getElementById('registerEmail').value.trim().toLowerCase();
                 const password = document.getElementById('registerPassword').value;
                 const confirm = document.getElementById('registerConfirmPassword').value;
-                if (!fullName || !username || !email || !password) { toast('All fields required', 'error'); return; }
-                if (password !== confirm) { toast('Passwords do not match', 'error'); return; }
-                let users = [];
-                try { users = JSON.parse(localStorage.getItem('brklive_users') || '[]'); } catch {}
-                if (users.find(u => u.username === username)) { toast('Username already taken', 'error'); return; }
-                users.push({ fullName, username, email, password });
-                localStorage.setItem('brklive_users', JSON.stringify(users));
-                currentUser = { username, fullName, email };
-                localStorage.setItem('brklive_user', JSON.stringify(currentUser));
-                updateAuthUI();
-                closeModal('registerModal');
-                toast('Registered successfully!', 'success');
+                const button = document.getElementById('registerSubmitBtn');
+                if (!fullName || !username || !email || !password || !confirm) { toast('Please fill all registration fields.', 'error'); return; }
+                if (!/^[a-zA-Z0-9_.-]{3,24}$/.test(username)) { toast('Username must be 3–24 characters (letters, numbers, . _ -).', 'error'); return; }
+                if (password.length < 6) { toast('Password must contain at least 6 characters.', 'error'); return; }
+                if (password !== confirm) { toast('Passwords do not match.', 'error'); return; }
+                button.disabled = true;
+                try {
+                    if (!registrationOtpSent) {
+                        const result = await otpRequest('/send-otp', {email});
+                        pendingOtpEmail = email; registrationOtpSent = true;
+                        document.getElementById('registerOtpGroup').style.display = 'block';
+                        button.textContent = 'Verify OTP & Register';
+                        toast(result.message || 'OTP sent. Check your email.', 'success');
+                        return;
+                    }
+                    if (email !== pendingOtpEmail) throw new Error('Email changed. Send a new OTP.');
+                    const otp = document.getElementById('registerOtp').value.trim();
+                    if (!/^\d{6}$/.test(otp)) throw new Error('Enter the 6-digit email OTP.');
+                    const verified = await otpRequest('/verify-otp', {email, otp});
+                    if (!verified.verificationToken) throw new Error('OTP verified but verification token was not returned.');
+                    await otpRequest('/consume-verification', {email, verificationToken:verified.verificationToken});
+                    const credential = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+                    await credential.user.updateProfile({displayName: username});
+                    currentUser = {uid:credential.user.uid,email,username,fullName};
+                    updateAuthUI(); closeModal('registerModal');
+                    toast('Email verified. BRKLIVE19 account created successfully!', 'success');
+                } catch (err) { toast(err.message || friendlyAuthError(err), 'error'); }
+                finally { button.disabled = false; }
             });
 
-            document.getElementById('logoutBtn').addEventListener('click', function() {
-                currentUser = null;
-                localStorage.removeItem('brklive_user');
-                updateAuthUI();
-                toast('Logged out', 'success');
+            document.getElementById('logoutBtn').addEventListener('click', async () => {
+                try { await firebaseAuth.signOut(); currentUser = null; updateAuthUI(); toast('Logged out successfully.', 'success'); }
+                catch (err) { toast(friendlyAuthError(err), 'error'); }
             });
-
-            try { const saved=JSON.parse(localStorage.getItem('brklive_saved_login')||'null'); if(saved){document.getElementById('loginUsername').value=saved.username||'';document.getElementById('loginPassword').value=saved.password||'';document.getElementById('rememberLogin').checked=true;} } catch(e) {}
-            loadAuth();
-            if (new URLSearchParams(window.location.search).get('login') === '1' && !currentUser) {
-                setTimeout(() => openModal('loginModal'), 120);
-            }
+            const rememberedEmail = localStorage.getItem('brklive_saved_email');
+            if (rememberedEmail) { document.getElementById('loginEmail').value = rememberedEmail; document.getElementById('rememberLogin').checked = true; }
+            // Remove legacy browser-stored passwords and old local-only login sessions.
+            localStorage.removeItem('brklive_saved_login');
+            localStorage.removeItem('brklive_user');
+            try { const legacy = JSON.parse(localStorage.getItem('brklive_users') || '[]'); if (Array.isArray(legacy)) localStorage.setItem('brklive_legacy_account_count', String(legacy.length)); } catch {}
+            if (new URLSearchParams(window.location.search).get('login') === '1') setTimeout(() => openModal('loginModal'), 120);
 
             // ── TOURNAMENT CRUD ──
             let selectedTournamentId = null;
