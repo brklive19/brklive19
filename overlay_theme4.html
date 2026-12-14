@@ -1,0 +1,2212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BRKLIVE19 — Broadcast Chyron Overlay</title>
+<style>
+/* ============================================================
+   BROADCAST NEWS CHYRON
+   ============================================================ */
+*{box-sizing:border-box;margin:0;padding:0}
+
+html,body{
+  width:100%;height:100%;overflow:hidden;
+  background:transparent;
+  font-family:'Helvetica Neue','Arial Narrow',Arial,sans-serif;
+  text-transform:uppercase;
+  letter-spacing:.02em;
+  -webkit-font-smoothing:antialiased;
+}
+#stage{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+
+:root{
+  --white:#ffffff;
+  --white-alt:#f4f4f6;
+  --ink:#0a0a0a;
+  --ink-soft:#3a3a3a;
+  --red:#d90429;
+  --red-dark:#8a0019;
+  --blue:#003566;
+  --blue-light:#0057b8;
+  --gray:#6b7280;
+  --gray-light:#d1d5db;
+
+  --font-display:'Helvetica Neue','Arial Narrow Bold','Impact',sans-serif;
+  --font-body:'Helvetica Neue','Segoe UI',Arial,sans-serif;
+  --font-mono:'SF Mono','Consolas','Courier New',monospace;
+
+  --shadow-panel:0 12px 34px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.5);
+  --shadow-bar:0 6px 18px rgba(0,0,0,.45);
+}
+
+/* ============================================================
+   ANIMATIONS
+   ============================================================ */
+@keyframes slideInLeft{
+  0%{transform:translateX(-130%) skewX(-8deg);opacity:0}
+  60%{transform:translateX(8px) skewX(2deg);opacity:1}
+  100%{transform:translateX(0) skewX(0);opacity:1}
+}
+@keyframes slideInRight{
+  0%{transform:translateX(130%) skewX(8deg);opacity:0}
+  60%{transform:translateX(-8px) skewX(-2deg);opacity:1}
+  100%{transform:translateX(0) skewX(0);opacity:1}
+}
+@keyframes slideInTop{
+  0%{transform:translateY(-140%);opacity:0}
+  70%{transform:translateY(10px);opacity:1}
+  100%{transform:translateY(0);opacity:1}
+}
+@keyframes slideInBottom{
+  0%{transform:translateY(140%);opacity:0}
+  70%{transform:translateY(-10px);opacity:1}
+  100%{transform:translateY(0);opacity:1}
+}
+@keyframes wipeLeft{
+  0%{clip-path:inset(0 100% 0 0)}
+  100%{clip-path:inset(0 0 0 0)}
+}
+@keyframes wipeRight{
+  0%{clip-path:inset(0 0 0 100%)}
+  100%{clip-path:inset(0 0 0 0)}
+}
+@keyframes fadeIn{0%{opacity:0}100%{opacity:1}}
+@keyframes fadeOut{0%{opacity:1}100%{opacity:0}}
+@keyframes slideOutLeft{0%{transform:translateX(0);opacity:1}100%{transform:translateX(-130%);opacity:0}}
+@keyframes slideOutRight{0%{transform:translateX(0);opacity:1}100%{transform:translateX(130%);opacity:0}}
+@keyframes slideOutTop{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-140%);opacity:0}}
+@keyframes slideOutBottom{0%{transform:translateY(0);opacity:1}100%{transform:translateY(140%);opacity:0}}
+@keyframes tickerScroll{
+  0%{transform:translateX(0)}
+  100%{transform:translateX(-50%)}
+}
+@keyframes redFlash{
+  0%,100%{background:#d90429}
+  50%{background:#ff1744}
+}
+@keyframes barFill{
+  0%{transform:scaleX(0);transform-origin:left}
+  100%{transform:scaleX(1);transform-origin:left}
+}
+@keyframes underlineDraw{
+  0%{transform:scaleX(0);transform-origin:left}
+  100%{transform:scaleX(1);transform-origin:left}
+}
+@keyframes letterReveal{
+  0%{opacity:0;transform:translateX(-8px)}
+  100%{opacity:1;transform:translateX(0)}
+}
+@keyframes childIn{to{opacity:1;transform:translateY(0)}}
+
+.stagger > *{opacity:0;transform:translateY(10px);animation:childIn .35s cubic-bezier(.22,1,.36,1) forwards}
+.stagger > *:nth-child(1){animation-delay:.04s}
+.stagger > *:nth-child(2){animation-delay:.08s}
+.stagger > *:nth-child(3){animation-delay:.12s}
+.stagger > *:nth-child(4){animation-delay:.16s}
+.stagger > *:nth-child(5){animation-delay:.20s}
+.stagger > *:nth-child(6){animation-delay:.24s}
+.stagger > *:nth-child(7){animation-delay:.28s}
+.stagger > *:nth-child(8){animation-delay:.32s}
+.stagger > *:nth-child(9){animation-delay:.36s}
+.stagger > *:nth-child(10){animation-delay:.40s}
+.stagger > *:nth-child(11){animation-delay:.44s}
+
+/* ============================================================
+   SCREEN WRAPPER
+   ============================================================ */
+.screen{position:absolute;opacity:0;pointer-events:none;will-change:transform,opacity}
+.screen.visible{opacity:1}
+.screen[data-anim="left"].visible{animation:slideInLeft .7s cubic-bezier(.22,1,.36,1) forwards}
+.screen[data-anim="right"].visible{animation:slideInRight .7s cubic-bezier(.22,1,.36,1) forwards}
+.screen[data-anim="top"].visible{animation:slideInTop .7s cubic-bezier(.22,1,.36,1) forwards}
+.screen[data-anim="bottom"].visible{animation:slideInBottom .7s cubic-bezier(.22,1,.36,1) forwards}
+.screen[data-anim="wipeLeft"].visible{animation:wipeLeft .65s cubic-bezier(.4,0,.2,1) forwards}
+.screen[data-anim="wipeRight"].visible{animation:wipeRight .65s cubic-bezier(.4,0,.2,1) forwards}
+.screen[data-anim="fade"].visible{animation:fadeIn .5s ease forwards}
+.screen.leaving[data-anim="left"]{animation:slideOutLeft .4s ease-in forwards}
+.screen.leaving[data-anim="right"]{animation:slideOutRight .4s ease-in forwards}
+.screen.leaving[data-anim="top"]{animation:slideOutTop .4s ease-in forwards}
+.screen.leaving[data-anim="bottom"]{animation:slideOutBottom .4s ease-in forwards}
+.screen.leaving{animation:fadeOut .3s ease forwards}
+
+/* ============================================================
+   1) LOWER THIRD — Broadcast split-strip
+   ============================================================ */
+#lowerThird{
+  left:0;right:0;bottom:0;
+  padding:0 24px 18px;
+  display:flex;justify-content:center;align-items:flex-end;
+}
+.ltWrap{
+  width:min(1780px,98%);
+  display:flex;flex-direction:column;gap:0;
+  filter:drop-shadow(0 16px 32px rgba(0,0,0,.65));
+}
+
+.ltTop{
+  display:flex;align-items:stretch;height:78px;
+  clip-path:polygon(0 0, 100% 0, 100% 100%, 28px 100%, 0 calc(100% - 28px));
+}
+
+.ltTeam{
+  display:flex;flex-direction:column;justify-content:center;
+  gap:2px;padding:0 28px 0 22px;
+  background:linear-gradient(135deg,var(--red) 0%,var(--red-dark) 100%);
+  color:#fff;
+  min-width:280px;
+  position:relative;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 0 100%);
+  margin-right:-1px;
+}
+.ltTeam .tag{
+  font-family:var(--font-display);
+  font-size:11px;font-weight:800;letter-spacing:.32em;
+  color:rgba(255,255,255,.82);
+  margin-bottom:2px;
+}
+.ltTeam .tname{
+  font-family:var(--font-display);
+  font-size:26px;font-weight:900;letter-spacing:.02em;
+  color:#fff;line-height:1;
+  text-shadow:0 2px 4px rgba(0,0,0,.4);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:260px;
+}
+
+.ltScore{
+  display:flex;align-items:baseline;gap:14px;
+  padding:0 30px 0 40px;
+  background:var(--white);
+  color:var(--ink);
+  flex:0 0 auto;
+  min-width:240px;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%);
+  margin-left:-1px;
+  position:relative;
+}
+.ltScore:before{
+  content:"";position:absolute;left:8px;top:8px;bottom:8px;width:3px;
+  background:var(--red);
+}
+.ltScore .runs{
+  font-family:var(--font-display);
+  font-size:52px;font-weight:900;
+  line-height:1;letter-spacing:-.02em;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.ltScore .ov{
+  font-family:var(--font-mono);
+  font-size:20px;font-weight:700;
+  color:var(--gray);
+  letter-spacing:.04em;
+}
+
+.ltCenter{
+  flex:1;
+  display:flex;align-items:center;justify-content:center;
+  gap:44px;padding:0 28px;
+  background:var(--white-alt);
+  clip-path:polygon(26px 0, 100% 0, calc(100% - 26px) 100%, 26px 100%);
+  margin-left:-1px;
+  border-left:1px solid var(--gray-light);
+  border-right:1px solid var(--gray-light);
+  position:relative;
+  overflow:hidden;
+}
+
+.rotStat{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;line-height:1;min-width:0;max-width:100%;
+  position:relative;top:-8px;
+}
+.rotStat .k{
+  font-family:var(--font-body);
+  font-size:10px;font-weight:800;letter-spacing:.24em;
+  color:var(--gray);white-space:nowrap;
+}
+.rotStat .v{
+  font-family:var(--font-display);
+  font-size:28px;font-weight:900;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+  line-height:1;letter-spacing:-.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:100%;
+}
+.rotStat .v.mid{font-size:20px;letter-spacing:.01em}
+.rotStat .v.long{font-size:15px;letter-spacing:.02em}
+.rotStat .v.hl{color:var(--red);position:relative}
+.rotStat .v.hl:after{
+  content:"";position:absolute;left:0;right:0;bottom:-4px;height:2px;
+  background:var(--red);animation:underlineDraw .5s .15s both;
+}
+@keyframes rotIn{
+  0%{opacity:0;transform:translateX(-16px)}
+  100%{opacity:1;transform:translateX(0)}
+}
+.rotStat.rotIn{animation:rotIn .45s cubic-bezier(.22,1,.36,1) both}
+.rotBar{
+  position:absolute;left:0;right:0;top:0;height:3px;
+  background:rgba(0,0,0,.06);overflow:hidden;
+}
+.rotBar i{
+  display:block;height:100%;width:100%;
+  background:var(--red);transform-origin:left;transform:scaleX(0);
+}
+@keyframes rotProgress{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+
+.ltTail{
+  display:flex;align-items:center;gap:10px;
+  padding:0 24px;
+  background:var(--ink);
+  color:#fff;
+  clip-path:polygon(0 0, 100% 0, 100% 100%, 0 100%, 26px 50%);
+  min-width:230px;
+  justify-content:flex-end;
+  margin-left:-1px;
+}
+.ltTail .chip{
+  font-family:var(--font-body);
+  font-size:11px;font-weight:800;letter-spacing:.14em;
+  padding:7px 12px;
+  background:rgba(255,255,255,.10);
+  color:#fff;
+  border:1px solid rgba(255,255,255,.28);
+  white-space:nowrap;
+}
+.ltTail .chip.hot{
+  background:var(--red);
+  border-color:var(--red);
+  color:#fff;
+}
+
+.ltBottom{
+  display:flex;align-items:center;
+  height:56px;
+  background:var(--white);
+  color:var(--ink);
+  clip-path:polygon(0 0, 100% 0, 100% 100%, 28px 100%, 0 calc(100% - 28px));
+  margin-top:-28px;
+  padding-top:4px;
+  border-top:3px solid var(--red);
+}
+
+.ltBat{
+  display:flex;align-items:center;gap:12px;
+  padding:0 22px;min-width:300px;
+  border-right:1px solid var(--gray-light);
+  position:relative;
+}
+.ltBat.b1:before{
+  content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;
+  background:var(--red);
+}
+.ltBat .dot{
+  width:10px;height:10px;
+  background:var(--red);
+  flex:0 0 auto;
+}
+.ltBat.b2 .dot{background:var(--blue)}
+.ltBat.b2:before{
+  content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;
+  background:var(--blue);
+}
+.ltBat .nm{
+  font-family:var(--font-body);
+  font-size:15px;font-weight:800;letter-spacing:.04em;
+  color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:200px;
+}
+.ltBat .st{
+  font-family:var(--font-mono);
+  font-size:17px;font-weight:800;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+  margin-left:auto;
+}
+
+.ltBowl{
+  display:flex;align-items:center;gap:12px;
+  padding:0 22px;min-width:270px;
+  border-right:1px solid var(--gray-light);
+  position:relative;
+}
+.ltBowl:before{
+  content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;
+  background:var(--blue-light);
+}
+.ltBowl .nm{
+  font-family:var(--font-body);
+  font-size:15px;font-weight:800;
+  color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:180px;
+}
+.ltBowl .st{
+  font-family:var(--font-mono);
+  font-size:16px;font-weight:800;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+  margin-left:auto;
+}
+
+.ltOver{
+  flex:1;
+  display:flex;align-items:center;justify-content:flex-end;
+  gap:8px;padding:0 22px;
+  background:var(--white-alt);
+}
+.ltOver .ball{
+  width:34px;height:34px;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-mono);
+  font-size:13px;font-weight:900;
+  background:#e5e7eb;
+  color:var(--ink);
+  border:1px solid var(--gray-light);
+}
+.ltOver .ball.r4{background:var(--blue-light);color:#fff;border-color:var(--blue)}
+.ltOver .ball.r6{background:var(--red);color:#fff;border-color:var(--red-dark)}
+.ltOver .ball.w{background:#0a0a0a;color:#fff;border-color:#000}
+.ltOver .ball.wd,
+.ltOver .ball.nb{background:#f59e0b;color:var(--ink);border-color:#b45309}
+.ltOver .ball.dot{background:#f3f4f6;color:var(--gray)}
+.ltOver .ball.enter{animation:slideInRight .5s cubic-bezier(.22,1,.36,1) both}
+
+/* ============================================================
+   2) BANNER — TOP LEFT
+   ============================================================ */
+#bannerScreen{
+  left:0;top:0;right:0;
+  display:flex;justify-content:flex-start;align-items:flex-start;
+  padding:0;
+}
+.banner{
+  width:min(1000px,80%);
+  display:flex;align-items:stretch;
+  background:var(--red);
+  color:#fff;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 44px) 100%, 0 100%);
+  box-shadow:var(--shadow-panel);
+  position:relative;
+  min-height:96px;
+  padding-right:54px;
+}
+.banner:before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:8px;
+  background:var(--ink);
+}
+.banner:after{
+  content:"";position:absolute;right:0;top:0;bottom:0;width:6px;
+  background:var(--ink);
+}
+.banner .ico{
+  width:96px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  font-size:46px;
+  background:var(--ink);
+  color:#fff;
+}
+.banner .bcol{
+  display:flex;flex-direction:column;justify-content:center;
+  gap:4px;padding:14px 26px;
+  min-width:0;flex:1;
+}
+.banner .bcol .small{
+  font-family:var(--font-body);
+  font-size:11px;font-weight:900;letter-spacing:.42em;
+  color:rgba(255,255,255,.85);
+}
+.banner .bcol .big{
+  font-family:var(--font-display);
+  font-size:34px;font-weight:900;letter-spacing:.01em;
+  line-height:1.05;
+  color:#fff;
+  text-shadow:0 2px 4px rgba(0,0,0,.35);
+  word-break:break-word;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.banner .bcol .sub{
+  font-family:var(--font-body);
+  font-size:15px;font-weight:700;letter-spacing:.06em;
+  color:rgba(255,255,255,.92);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.banner.result{background:var(--ink)}
+.banner.result:before{background:var(--red)}
+.banner.result:after{background:var(--red)}
+.banner.result .bcol .big{color:#fff}
+
+/* ============================================================
+   3) TARGET — center
+   ============================================================ */
+#targetScreen{
+  left:0;right:0;top:50%;
+  transform:translateY(-50%);
+  display:flex;justify-content:center;align-items:center;
+}
+.targetBox{
+  width:min(1600px,94%);
+  padding:28px 48px;
+  background:var(--ink);
+  color:#fff;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 34px) 100%, 34px 100%);
+  position:relative;
+  box-shadow:0 24px 60px rgba(0,0,0,.75);
+  text-align:center;
+  display:flex;flex-direction:column;gap:8px;
+}
+.targetBox:before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:10px;
+  background:var(--red);
+}
+.targetBox:after{
+  content:"";position:absolute;right:0;top:0;bottom:0;width:10px;
+  background:var(--red);
+}
+.targetBox .tlabel{
+  font-family:var(--font-body);
+  font-size:12px;font-weight:900;letter-spacing:.5em;
+  color:var(--red);
+}
+.targetBox .tmain{
+  font-family:var(--font-display);
+  font-size:clamp(32px,4.4vw,68px);
+  font-weight:900;line-height:1.05;letter-spacing:.01em;
+  color:#fff;
+  text-shadow:0 3px 6px rgba(0,0,0,.6);
+}
+.targetBox .tsub{
+  font-family:var(--font-body);
+  font-size:18px;font-weight:700;letter-spacing:.14em;
+  color:rgba(255,255,255,.72);
+}
+
+/* ============================================================
+   4) PLAYER DETAIL
+   ============================================================ */
+#playerDetailScreen{
+  right:0;top:50%;transform:translateY(-50%);
+  display:flex;justify-content:flex-end;align-items:center;
+  padding-right:24px;
+}
+.pdCard{
+  width:320px;
+  background:var(--white);
+  color:var(--ink);
+  clip-path:polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 0 100%);
+  box-shadow:var(--shadow-panel);
+  overflow:hidden;
+  display:flex;flex-direction:column;
+  border-left:6px solid var(--red);
+}
+.pdHead{
+  display:flex;align-items:center;gap:12px;
+  padding:14px 18px;
+  background:var(--ink);
+  color:#fff;
+  border-bottom:4px solid var(--red);
+}
+.pdHead .pic{
+  width:56px;height:56px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-display);
+  font-size:26px;font-weight:900;
+  background:var(--red);
+  color:#fff;
+}
+.pdHead .info{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.pdHead .role{
+  font-family:var(--font-body);
+  font-size:10px;font-weight:900;letter-spacing:.28em;
+  color:var(--red);
+}
+.pdHead .name{
+  font-family:var(--font-display);
+  font-size:20px;font-weight:900;letter-spacing:.01em;
+  color:#fff;line-height:1.05;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.pdStats{
+  display:grid;grid-template-columns:1fr 1fr;
+  gap:0;
+}
+.pdStats .cell{
+  display:flex;flex-direction:column;align-items:flex-start;
+  padding:12px 16px;
+  border-right:1px solid var(--gray-light);
+  border-bottom:1px solid var(--gray-light);
+  gap:2px;
+  background:var(--white);
+}
+.pdStats .cell:nth-child(even){border-right:0}
+.pdStats .k{
+  font-family:var(--font-body);
+  font-size:9px;font-weight:900;letter-spacing:.22em;
+  color:var(--gray);
+}
+.pdStats .v{
+  font-family:var(--font-display);
+  font-size:22px;font-weight:900;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:100%;
+}
+.pdStats .v.accent{color:var(--red)}
+
+/* ============================================================
+   5) FOW
+   ============================================================ */
+#fowScreen{
+  right:24px;top:24px;
+  display:flex;justify-content:flex-end;align-items:flex-start;
+}
+.fowCard{
+  width:min(720px,80%);
+  background:var(--white);
+  color:var(--ink);
+  clip-path:polygon(0 0, 100% 0, 100% 100%, 0 100%, 24px 50%);
+  box-shadow:var(--shadow-panel);
+  overflow:hidden;
+  border-right:6px solid var(--ink);
+}
+.fowHead{
+  display:flex;align-items:center;gap:14px;
+  padding:12px 20px 12px 34px;
+  background:var(--ink);
+  color:#fff;
+  border-bottom:3px solid var(--red);
+}
+.fowHead .ic{
+  width:38px;height:38px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  font-size:20px;
+  background:var(--red);
+  color:#fff;
+}
+.fowHead .tt{
+  font-family:var(--font-display);
+  font-size:18px;font-weight:900;letter-spacing:.08em;
+  color:#fff;
+}
+.fowHead .sc{
+  margin-left:auto;
+  font-family:var(--font-display);
+  font-size:24px;font-weight:900;
+  color:var(--red);
+  font-variant-numeric:tabular-nums;
+}
+.fowRow{
+  display:grid;grid-template-columns:1fr 1fr 1fr;
+}
+.fowRow .cell{
+  padding:10px 14px;
+  display:flex;flex-direction:column;gap:3px;
+  border-right:1px solid var(--gray-light);
+  border-bottom:1px solid var(--gray-light);
+}
+.fowRow .cell:nth-child(3n){border-right:0}
+.fowRow .k{
+  font-family:var(--font-body);
+  font-size:9px;font-weight:900;letter-spacing:.22em;
+  color:var(--gray);
+}
+.fowRow .v{
+  font-family:var(--font-body);
+  font-size:15px;font-weight:800;
+  color:var(--ink);
+  line-height:1.2;
+  word-break:break-word;
+}
+
+/* ============================================================
+   6) PARTNERSHIP
+   ============================================================ */
+#partnershipScreen{
+  left:0;right:0;bottom:100px;
+  display:flex;justify-content:center;align-items:flex-end;
+}
+.psCard{
+  width:min(1200px,94%);
+  display:flex;align-items:stretch;
+  background:var(--white);
+  color:var(--ink);
+  clip-path:polygon(0 0, 100% 0, calc(100% - 26px) 100%, 26px 100%);
+  box-shadow:var(--shadow-panel);
+  border-top:5px solid var(--red);
+}
+.psCol{
+  flex:1;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;padding:18px 14px;
+  border-right:1px solid var(--gray-light);
+}
+.psCol:last-child{border-right:0}
+.psCol.total{background:var(--ink);color:#fff}
+.psCol .k{
+  font-family:var(--font-body);
+  font-size:10px;font-weight:900;letter-spacing:.24em;
+  color:var(--gray);
+}
+.psCol.total .k{color:var(--red)}
+.psCol .nm{
+  font-family:var(--font-display);
+  font-size:18px;font-weight:900;
+  color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:100%;
+}
+.psCol.total .nm{color:#fff}
+.psCol .st{
+  font-family:var(--font-display);
+  font-size:26px;font-weight:900;
+  color:var(--ink);
+  font-variant-numeric:tabular-nums;
+}
+.psCol.total .st{color:var(--red)}
+
+/* ============================================================
+   7) CUSTOM
+   ============================================================ */
+#customScreen{
+  left:0;right:0;bottom:80px;
+  display:flex;justify-content:center;align-items:flex-end;
+}
+.customBox{
+  width:min(1760px,96%);
+  padding:22px 48px;
+  background:var(--ink);
+  color:#fff;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 28px) 100%, 28px 100%);
+  font-family:var(--font-display);
+  font-size:clamp(24px,2.8vw,44px);
+  font-weight:900;letter-spacing:.03em;
+  text-align:center;line-height:1.15;
+  box-shadow:var(--shadow-panel);
+  border-left:8px solid var(--red);
+  border-right:8px solid var(--red);
+  word-break:break-word;
+  position:relative;
+  overflow:hidden;
+}
+.customBox:before{
+  content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:var(--red);
+  animation:barFill .8s cubic-bezier(.4,0,.2,1) both;
+}
+.customBox:after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:3px;
+  background:var(--red);
+  animation:barFill .8s cubic-bezier(.4,0,.2,1) both;
+}
+
+/* ============================================================
+   8) FULL SCREEN
+   ============================================================ */
+#fullScreen{
+  inset:0;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.78);
+}
+.fsWrap{
+  width:min(1720px,94%);
+  height:min(820px,88%);
+  background:var(--white);
+  color:var(--ink);
+  clip-path:polygon(0 0, calc(100% - 36px) 0, 100% 36px, 100% 100%, 36px 100%, 0 calc(100% - 36px));
+  box-shadow:0 30px 90px rgba(0,0,0,.75);
+  display:flex;flex-direction:column;
+  overflow:hidden;
+  transition:width .3s ease,height .3s ease;
+}
+#fullScreen.mode-xi .fsWrap{width:min(1560px,92%);height:min(830px,92%)}
+#fullScreen.mode-score .fsWrap{width:min(1820px,97%);height:min(830px,88%)}
+#fullScreen.mode-summary .fsWrap{width:min(1660px,95%);height:min(830px,88%)}
+
+.fsHead{
+  display:flex;align-items:center;gap:16px;
+  padding:14px 26px;
+  background:var(--ink);
+  color:#fff;
+  border-bottom:5px solid var(--red);
+  flex:0 0 auto;
+  position:relative;
+}
+.fsHead:before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:6px;
+  background:var(--red);
+}
+.fsHead .ic{
+  width:48px;height:48px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  font-size:26px;
+  background:var(--red);
+  color:#fff;
+}
+.fsHead .fsTitles{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.fsHead .fsTour{
+  font-family:var(--font-body);
+  font-size:11px;font-weight:900;letter-spacing:.34em;
+  color:var(--red);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.fsHead .tt{
+  font-family:var(--font-display);
+  font-size:24px;font-weight:900;letter-spacing:.02em;
+  color:#fff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  line-height:1;
+}
+.fsHead .sub{
+  margin-left:auto;
+  font-family:var(--font-mono);
+  font-size:14px;font-weight:700;
+  color:rgba(255,255,255,.8);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:44%;
+  flex:0 0 auto;
+}
+
+.fsBody{
+  flex:1;min-height:0;overflow:hidden;
+  padding:14px 18px;
+  display:flex;flex-direction:column;
+  background:var(--white-alt);
+}
+.fsGrid2{
+  display:grid;grid-template-columns:1fr 1fr;gap:16px;
+  flex:1;min-height:0;
+}
+.fsCol{
+  display:flex;flex-direction:column;min-height:0;
+  background:var(--white);
+  border:1px solid var(--gray-light);
+  overflow:hidden;
+}
+.fsCol .colHead{
+  padding:10px 18px;
+  background:var(--red);
+  color:#fff;
+  font-family:var(--font-display);
+  font-size:13px;font-weight:900;letter-spacing:.16em;
+  border-bottom:2px solid var(--ink);
+  flex:0 0 auto;
+}
+.fsCol .colBody{flex:1;min-height:0;overflow:hidden;padding:4px}
+
+/* XI rows */
+.xiBody{
+  flex:1;min-height:0;
+  display:flex;flex-direction:column;
+  padding:6px;gap:3px;
+}
+.xiItem{
+  flex:1 1 0;min-height:0;
+  display:flex;align-items:center;gap:12px;
+  padding:0 14px;
+  font-family:var(--font-body);
+  font-size:14px;font-weight:800;
+  color:var(--ink);
+  background:var(--white-alt);
+  border-left:4px solid var(--red);
+  line-height:1.1;
+  white-space:nowrap;overflow:visible;
+}
+.xiItem:nth-child(even){background:#eceff3;border-left-color:var(--blue)}
+.xiItem .no{
+  width:24px;height:24px;flex:0 0 auto;
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--font-mono);
+  font-size:11px;font-weight:900;
+  background:var(--ink);color:#fff;
+}
+.xiItem .nm{
+  flex:1;min-width:0;
+  overflow:visible;
+  text-overflow:clip;
+}
+
+/* ============================================================
+   SCORECARD TABLE
+   ============================================================ */
+.scTable{
+  width:100%;border-collapse:collapse;
+  font-size:13px;color:var(--ink);
+  table-layout:fixed;
+}
+.scTable th{
+  text-align:left;padding:7px 10px;
+  background:var(--ink);
+  font-family:var(--font-body);
+  font-size:10px;font-weight:900;letter-spacing:.18em;
+  color:var(--red);
+  border-bottom:2px solid var(--red);
+  white-space:nowrap;
+}
+.scTable td{
+  padding:6px 10px;font-weight:700;
+  color:var(--ink);
+  background:var(--white);
+  border-bottom:1px solid var(--gray-light);
+  line-height:1.15;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-family:var(--font-body);
+  font-size:13px;
+}
+
+/* --- Column widths: BATTER | DISMISSAL | R | B | 4s | 6s | SR --- */
+.scTable th:nth-child(1),.scTable td:nth-child(1){width:22%}
+.scTable th:nth-child(2),.scTable td:nth-child(2){width:30%}
+.scTable th:nth-child(3),.scTable td:nth-child(3){width:10%}
+.scTable th:nth-child(4),.scTable td:nth-child(4){width:10%}
+.scTable th:nth-child(5),.scTable td:nth-child(5){width:8%}
+.scTable th:nth-child(6),.scTable td:nth-child(6){width:8%}
+.scTable th:nth-child(7),.scTable td:nth-child(7){width:12%}
+
+.scTable tr:nth-child(even) td{background:var(--white-alt)}
+.scTable tr.out td{color:#a80020}
+.scTable tr.notout td{color:var(--ink)}
+
+/* numeric columns: right-aligned header AND data */
+.scTable th.num{text-align:right}
+.scTable td.num{
+  text-align:right;
+  font-family:var(--font-mono);
+  font-variant-numeric:tabular-nums;
+  font-weight:800;
+}
+
+/* dismissal cell styling */
+.scTable td.dismissal{
+  font-family:var(--font-body);
+  font-size:12px;
+  color:var(--gray);
+  font-weight:700;
+  letter-spacing:.01em;
+}
+.scTable tr.out td.dismissal{color:#8a0019;font-weight:800}
+.scTable tr.notout td.dismissal{color:#0f7a3a;font-weight:800}
+
+/* TOTAL row — fits inside the cell, runs number is loudest but contained */
+.scTable tr.total td{
+  background:var(--red)!important;
+  color:#fff!important;
+  font-weight:900;
+  border-top:0;
+  border-bottom:0;
+  padding:8px 10px;
+  font-family:var(--font-mono);
+  font-size:12.5px;
+  line-height:1.15;
+  vertical-align:middle;
+}
+.scTable tr.total td.dismissal{font-family:var(--font-body);color:#fff!important}
+.scTable tr.total td.big{
+  font-family:var(--font-display);
+  font-size:22px;
+  font-weight:900;
+  line-height:1;
+  letter-spacing:-.01em;
+  font-variant-numeric:tabular-nums;
+}
+.scTable tr.total td .ex{
+  font-family:var(--font-body);
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.12em;
+  opacity:.85;
+  margin-left:6px;
+  white-space:nowrap;
+}
+
+/* Bowling table — 5 columns */
+.scTable.bowlTable th:nth-child(1),.scTable.bowlTable td:nth-child(1){width:42%}
+.scTable.bowlTable th:nth-child(2),.scTable.bowlTable td:nth-child(2){width:14%}
+.scTable.bowlTable th:nth-child(3),.scTable.bowlTable td:nth-child(3){width:14%}
+.scTable.bowlTable th:nth-child(4),.scTable.bowlTable td:nth-child(4){width:14%}
+.scTable.bowlTable th:nth-child(5),.scTable.bowlTable td:nth-child(5){width:16%}
+
+/* ============================================================
+   MATCH SUMMARY
+   ============================================================ */
+.msWrap{display:flex;flex-direction:column;gap:14px;height:100%;min-height:0}
+.msScores{
+  display:grid;grid-template-columns:1fr auto 1fr;
+  gap:16px;align-items:stretch;flex:0 0 auto;
+}
+.msTeam{
+  background:var(--white-alt);
+  border-left:6px solid var(--ink);
+  padding:14px 22px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;
+}
+.msTeam.active{
+  background:var(--ink);
+  color:#fff;
+  border-left-color:var(--red);
+}
+.msTeamName{
+  font-family:var(--font-body);
+  font-size:14px;font-weight:900;letter-spacing:.14em;
+  color:inherit;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  max-width:100%;
+}
+.msTeamScore{
+  font-family:var(--font-display);
+  font-size:34px;font-weight:900;line-height:1;
+  color:var(--red);
+  font-variant-numeric:tabular-nums;
+}
+.msTeam.active .msTeamScore{color:#fff}
+.msTeamOv{
+  font-family:var(--font-body);
+  font-size:10px;font-weight:900;letter-spacing:.24em;
+  color:var(--gray);
+}
+.msTeam.active .msTeamOv{color:rgba(255,255,255,.7)}
+.msVs{
+  font-family:var(--font-display);
+  font-size:24px;font-weight:900;letter-spacing:.14em;
+  color:var(--ink);
+  align-self:center;padding:0 12px;
+}
+.msGrid{
+  display:grid;grid-template-columns:1fr 1fr;gap:14px;
+  flex:1;min-height:0;
+}
+.msPanel{
+  background:var(--white);
+  border:1px solid var(--gray-light);
+  overflow:hidden;display:flex;flex-direction:column;min-height:0;
+}
+.msPanelHead{
+  padding:9px 16px;
+  background:var(--ink);
+  color:var(--red);
+  font-family:var(--font-display);
+  font-size:13px;font-weight:900;letter-spacing:.2em;
+  border-bottom:2px solid var(--red);
+  flex:0 0 auto;
+}
+.msPanelBody{flex:1;min-height:0;overflow:hidden;padding:4px}
+.msRow{
+  display:flex;justify-content:space-between;gap:10px;
+  padding:8px 14px;
+  font-family:var(--font-body);
+  font-size:14px;font-weight:800;
+  color:var(--ink);
+  border-bottom:1px solid var(--gray-light);
+  border-left:3px solid var(--red);
+  line-height:1.15;
+}
+.msRow:nth-child(even){background:var(--white-alt);border-left-color:var(--blue)}
+.msRow .msName{
+  flex:1;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.msRow .msStat{
+  font-family:var(--font-mono);
+  color:var(--ink);
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+  font-weight:900;
+}
+.msResult{
+  padding:16px 24px;
+  background:var(--red);
+  color:#fff;
+  font-family:var(--font-display);
+  font-size:24px;font-weight:900;letter-spacing:.04em;
+  text-align:center;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 24px) 100%, 24px 100%);
+  flex:0 0 auto;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+
+/* ============================================================
+   9) EVENT
+   ============================================================ */
+#eventScreen{
+  left:0;right:0;top:0;
+  display:flex;justify-content:center;align-items:flex-start;
+}
+.evCard{
+  width:min(1400px,96%);
+  padding:22px 60px 22px 80px;
+  background:var(--red);
+  color:#fff;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 50px) 100%, 50px 100%);
+  display:flex;align-items:center;gap:26px;
+  box-shadow:0 20px 50px rgba(0,0,0,.7);
+  position:relative;
+  overflow:hidden;
+  animation:slideInTop .55s cubic-bezier(.22,1,.36,1) both;
+  min-height:110px;
+}
+.evCard:before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:10px;
+  background:var(--ink);
+  animation:redFlash 1.6s ease-in-out infinite;
+}
+.evCard:after{
+  content:"";position:absolute;right:0;top:0;bottom:0;width:10px;
+  background:var(--ink);
+}
+.evCard .ic{
+  font-size:64px;line-height:1;
+  flex:0 0 auto;
+  filter:drop-shadow(0 4px 10px rgba(0,0,0,.4));
+}
+.evCard .tx{
+  font-family:var(--font-display);
+  font-size:clamp(42px,5.4vw,90px);
+  font-weight:900;letter-spacing:.02em;line-height:1;
+  color:#fff;
+  text-shadow:0 3px 6px rgba(0,0,0,.4);
+  flex:1;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.evCard .sb{
+  font-family:var(--font-body);
+  font-size:18px;font-weight:900;letter-spacing:.32em;
+  color:rgba(255,255,255,.85);
+  flex:0 0 auto;
+  padding-left:20px;
+  border-left:2px solid rgba(255,255,255,.35);
+}
+.evCard.four{background:var(--blue)}
+.evCard.six{background:#5b00c4}
+.evCard.wicket{background:var(--ink)}
+.evCard.freehit{background:#f59e0b;color:var(--ink)}
+.evCard.freehit .tx{color:var(--ink);text-shadow:0 2px 4px rgba(255,255,255,.4)}
+.evCard.freehit .sb{color:var(--ink);border-left-color:rgba(0,0,0,.35)}
+.evCard.hattrick{background:#00864e}
+.evCard.runout{background:#ff6b00}
+
+/* Waiting */
+#waiting{
+  position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%);
+  padding:22px 40px;
+  background:var(--ink);
+  color:#fff;
+  clip-path:polygon(0 0, 100% 0, calc(100% - 20px) 100%, 20px 100%);
+  font-family:var(--font-display);
+  font-size:22px;font-weight:900;letter-spacing:.36em;
+  text-align:center;
+  border-left:6px solid var(--red);
+  border-right:6px solid var(--red);
+}
+#waiting .dot{
+  display:inline-block;width:12px;height:12px;
+  background:var(--red);margin:0 5px;
+  animation:fadeIn .8s ease-in-out infinite alternate;
+}
+#waiting .dot:nth-child(2){animation-delay:.15s}
+#waiting .dot:nth-child(3){animation-delay:.3s}
+
+.ltTeam .tag,
+.ltTeam .tname,
+.rotStat{
+  position:relative;
+  top:-8px;
+}
+
+@media(max-width:900px){
+  .ltTeam .tag,
+  .ltTeam .tname,
+  .rotStat{
+    top:-6px;
+  }
+}
+
+/* Responsive */
+@media(max-width:900px){
+  .ltTop{height:64px}
+  .ltTeam .tname{font-size:18px}
+  .ltTeam{padding:0 18px;min-width:200px}
+  .ltScore{padding:0 18px 0 26px;min-width:170px}
+  .ltScore .runs{font-size:36px}
+  .ltScore .ov{font-size:14px}
+  .ltCenter{gap:24px;padding:0 16px}
+  .rotStat .v{font-size:20px}
+  .rotStat .v.mid{font-size:15px}
+  .rotStat .v.long{font-size:12px}
+  .rotStat .k{font-size:9px;letter-spacing:.18em}
+  .ltBottom{height:48px}
+  .ltBat{padding:0 14px;min-width:200px}
+  .ltBat .nm{font-size:13px}
+  .ltBat .st{font-size:14px}
+  .ltBowl{padding:0 14px;min-width:180px}
+  .ltOver .ball{width:28px;height:28px;font-size:11px}
+  .banner .bcol .big{font-size:24px}
+  .banner .ico{width:72px;font-size:34px}
+  .pdCard{width:260px}
+  .pdStats .v{font-size:18px}
+  .fowCard{width:92%}
+  .fsGrid2{grid-template-columns:1fr}
+  .fowRow{grid-template-columns:1fr 1fr}
+  .targetBox .tmain{font-size:clamp(22px,5.5vw,40px)}
+  .scTable{font-size:10px}
+  .scTable th{padding:4px 5px;font-size:8px;letter-spacing:.12em}
+  .scTable td{padding:3px 5px;font-size:10px}
+  .scTable td.dismissal{font-size:9px}
+  .scTable tr.total td{font-size:10px;padding:6px 5px}
+  .scTable tr.total td.big{font-size:16px}
+  .scTable tr.total td .ex{font-size:8px;margin-left:4px}
+  .xiItem{font-size:12px;padding:0 10px}
+  .msScores{grid-template-columns:1fr}
+  .msGrid{grid-template-columns:1fr}
+  .evCard{padding:14px 30px 14px 44px;gap:16px;min-height:80px}
+  .evCard .ic{font-size:40px}
+  .evCard .sb{font-size:12px;padding-left:12px}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <div id="waiting">
+    <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+    <div style="margin-top:14px">LIVE FEED READY</div>
+  </div>
+
+  <!-- 1) LOWER THIRD -->
+  <div id="lowerThird" class="screen" data-anim="bottom">
+    <div class="ltWrap">
+      <div class="ltTop">
+        <div class="ltTeam">
+          <span class="tag">BATTING</span>
+          <span class="tname" id="ltTeamName">TEAM A</span>
+        </div>
+        <div class="ltScore">
+          <span class="runs" id="ltRuns">0/0</span>
+          <span class="ov" id="ltOvers">0.0 OV</span>
+        </div>
+        <div class="ltCenter">
+          <div class="rotStat" id="ltRotStat">
+            <span class="k" id="ltRotK">MATCH</span>
+            <span class="v" id="ltRotV">—</span>
+          </div>
+          <div class="rotBar"><i id="ltRotBar"></i></div>
+        </div>
+        <div class="ltTail">
+          <span class="chip" id="ltInnings">1ST INN</span>
+          <span class="chip hot" id="ltBallsLeft">—</span>
+        </div>
+      </div>
+      <div class="ltBottom">
+        <div class="ltBat b1">
+          <span class="dot"></span>
+          <span class="nm" id="ltB1Name">STRIKER</span>
+          <span class="st" id="ltB1Stat">0 (0)</span>
+        </div>
+        <div class="ltBat b2">
+          <span class="dot"></span>
+          <span class="nm" id="ltB2Name">NON-STRIKER</span>
+          <span class="st" id="ltB2Stat">0 (0)</span>
+        </div>
+        <div class="ltBowl">
+          <span class="nm" id="ltBowlName">BOWLER</span>
+          <span class="st" id="ltBowlStat">0.0-0-0</span>
+        </div>
+        <div class="ltOver" id="ltOverBalls"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) BANNER -->
+  <div id="bannerScreen" class="screen" data-anim="left">
+    <div class="banner" id="bannerCard">
+      <div class="ico" id="bannerIcon">🏆</div>
+      <div class="bcol">
+        <div class="small" id="bannerKicker">TOURNAMENT</div>
+        <div class="big" id="bannerTitle">BRKLIVE19</div>
+        <div class="sub" id="bannerSub">LIVE</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3) TARGET -->
+  <div id="targetScreen" class="screen" data-anim="wipeLeft">
+    <div class="targetBox">
+      <div class="tlabel" id="tLabel">TARGET</div>
+      <div class="tmain" id="tMain">TO WIN NEED 0 RUNS FROM 0 BALLS</div>
+      <div class="tsub" id="tSub"></div>
+    </div>
+  </div>
+
+  <!-- 4) PLAYER DETAIL -->
+  <div id="playerDetailScreen" class="screen" data-anim="right">
+    <div class="pdCard">
+      <div class="pdHead">
+        <div class="pic" id="pdAvatar">B1</div>
+        <div class="info">
+          <div class="role" id="pdRole">STRIKER</div>
+          <div class="name" id="pdName">PLAYER</div>
+        </div>
+      </div>
+      <div class="pdStats" id="pdStats"></div>
+    </div>
+  </div>
+
+  <!-- 5) FOW -->
+  <div id="fowScreen" class="screen" data-anim="right">
+    <div class="fowCard">
+      <div class="fowHead">
+        <div class="ic">💥</div>
+        <div class="tt">FALL OF WICKET</div>
+        <div class="sc" id="fowScore">0/0</div>
+      </div>
+      <div class="fowRow" id="fowRow"></div>
+    </div>
+  </div>
+
+  <!-- 6) PARTNERSHIP -->
+  <div id="partnershipScreen" class="screen" data-anim="bottom">
+    <div class="psCard">
+      <div class="psCol"><div class="k">BATTER 1</div><div class="nm" id="psB1Name">—</div><div class="st" id="psB1Stat">0 (0)</div></div>
+      <div class="psCol total"><div class="k">PARTNERSHIP</div><div class="nm" id="psTotalName">—</div><div class="st" id="psTotal">0 (0)</div></div>
+      <div class="psCol"><div class="k">BATTER 2</div><div class="nm" id="psB2Name">—</div><div class="st" id="psB2Stat">0 (0)</div></div>
+    </div>
+  </div>
+
+  <!-- 7) CUSTOM -->
+  <div id="customScreen" class="screen" data-anim="wipeLeft">
+    <div class="customBox" id="customBox">CUSTOM MESSAGE</div>
+  </div>
+
+  <!-- 8) FULL SCREEN -->
+  <div id="fullScreen" class="screen" data-anim="fade">
+    <div class="fsWrap">
+      <div class="fsHead">
+        <div class="ic" id="fsIcon">📊</div>
+        <div class="fsTitles">
+          <div class="fsTour" id="fsTour">TOURNAMENT</div>
+          <div class="tt" id="fsTitle">SCORECARD</div>
+        </div>
+        <div class="sub" id="fsSub">BRKLIVE19</div>
+      </div>
+      <div class="fsBody" id="fsBody"></div>
+    </div>
+  </div>
+
+  <!-- 9) EVENT -->
+  <div id="eventScreen" class="screen" data-anim="top">
+    <div class="evCard" id="evCard">
+      <div class="ic" id="evIcon">🏏</div>
+      <div class="tx" id="evText">FOUR</div>
+      <div class="sb" id="evSub">BOUNDARY</div>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+let initializeApp, getDatabase, ref, onValue;
+let firebaseReady = false;
+try {
+  const fa = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+  const fd = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js");
+  initializeApp = fa.initializeApp;
+  getDatabase  = fd.getDatabase;
+  ref          = fd.ref;
+  onValue      = fd.onValue;
+  firebaseReady = true;
+} catch(e){ console.warn("Firebase unavailable.", e); }
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBLWq1bqJ32F2cg3mqYQ0uwXcS3zvTA3A4",
+  authDomain: "brklive19-2bab4.firebaseapp.com",
+  databaseURL: "https://brklive19-2bab4-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "brklive19-2bab4",
+  storageBucket: "brklive19-2bab4.firebasestorage.app",
+  messagingSenderId: "294058533898",
+  appId: "1:294058533898:web:4996705937e969939cabf3"
+};
+
+let liveRef = null;
+if (firebaseReady) {
+  try {
+    const app = initializeApp(firebaseConfig);
+    const db  = getDatabase(app);
+    liveRef   = ref(db, "liveScore");
+  } catch(e){ console.warn("Firebase init failed", e); }
+}
+
+const params   = new URLSearchParams(location.search);
+const urlTheme = params.get('theme') || '';
+
+let bcOverlay = null, bcScorer = null;
+try { bcOverlay = new BroadcastChannel("BRKLIVE19_LIVE_OVERLAY"); } catch(e){}
+try { bcScorer  = new BroadcastChannel("BRKLIVE19_SCORER_DATA"); } catch(e){}
+
+let S = null;
+let lastEventId = "";
+let lastEventTime = 0;
+let lastDataVersion = 0;
+
+const $ = id => document.getElementById(id);
+
+function oversText(b){ b = Number(b)||0; return Math.floor(b/6) + "." + (b%6); }
+function safe(v, fallback="—"){ return (v===undefined||v===null||v==="")?fallback:String(v); }
+function esc(v){ return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function teamName(side){
+  if (side==="A") return S?.teamA || "TEAM A";
+  if (side==="B") return S?.teamB || "TEAM B";
+  return side || "TEAM";
+}
+function teamShort(side){
+  const full = teamName(side);
+  if (!full) return side || "TEAM";
+  const parts = full.split(/\s+/);
+  if (parts.length > 1) return parts.map(p=>p[0]).join("").toUpperCase().slice(0,4);
+  return full.slice(0,3).toUpperCase();
+}
+function battingStats(name){
+  if (!S || !name) return {runs:0,balls:0,fours:0,sixes:0,out:false};
+  return (S.batters && S.batters[name]) || {runs:0,balls:0,fours:0,sixes:0,out:false};
+}
+function bowlingStats(name){
+  if (!S || !name) return {balls:0,runs:0,wickets:0};
+  return (S.bowlers && S.bowlers[name]) || {balls:0,runs:0,wickets:0};
+}
+function crr(){ if (!S || !S.legalBalls) return 0; return Number((S.runs/(S.legalBalls/6)).toFixed(2)); }
+function runsToWin(){ if (!S || Number(S.innings)!==2 || !S.target) return 0; return Math.max(S.target - S.runs, 0); }
+function ballsRemaining(){ if (!S) return 0; return Math.max((Number(S.maxOvers||0)*6) - Number(S.legalBalls||0), 0); }
+function rrr(){
+  if (!S || Number(S.innings)!==2 || !S.target) return 0;
+  const r = runsToWin(), b = ballsRemaining();
+  if (r<=0 || b<=0) return 0;
+  return Number(((r/b)*6).toFixed(2));
+}
+function tournamentLine(){
+  const t = String(S?.tournament || S?.tournamentName || "").trim();
+  const m = String(S?.matchName || "").trim() || `${teamName("A")} vs ${teamName("B")}`;
+  if (t && m) return `${t} • ${m}`;
+  if (t) return t;
+  return m;
+}
+function xiList(side){
+  if (side === "A") return Array.isArray(S?.xiA) ? S.xiA : [];
+  if (side === "B") return Array.isArray(S?.xiB) ? S.xiB : [];
+  return [];
+}
+
+/* ============================================================
+   DISMISSAL FORMATTER
+   - OUT                 → dismissal text (type of out), fallback "OUT"
+   - NOT OUT (on crease) → "NOT OUT"
+   - YET TO BAT          → blank
+   ============================================================ */
+function dismissalText(st, onCrease){
+  if (!st) return "";
+
+  if (st.out){
+    const explicit = st.dismissal || st.howOut || st.dismissalText;
+    if (explicit) return String(explicit).toUpperCase();
+
+    const type = String(st.dismissalType || st.outType || st.type || "").toLowerCase().trim();
+    const bowler  = st.dismissalBowler || st.bowler || st.bowlerName || "";
+    const fielder = st.dismissalFielder || st.fielder || st.catcher || st.catcherName || "";
+
+    if (!type) return "OUT";
+    if (type === "bowled" || type === "b") return bowler ? `B ${bowler}` : "BOWLED";
+    if (type === "caught" || type === "catch" || type === "c") {
+      if (fielder && bowler) return `C ${fielder} B ${bowler}`;
+      if (bowler) return `C & B ${bowler}`;
+      if (fielder) return `C ${fielder}`;
+      return "CAUGHT";
+    }
+    if (type === "lbw") return bowler ? `LBW B ${bowler}` : "LBW";
+    if (type === "run out" || type === "runout" || type === "ro") {
+      return fielder ? `RUN OUT (${fielder})` : "RUN OUT";
+    }
+    if (type === "stumped" || type === "st" || type === "stumping") {
+      if (fielder && bowler) return `ST ${fielder} B ${bowler}`;
+      if (bowler) return `ST B ${bowler}`;
+      return "STUMPED";
+    }
+    if (type === "hit wicket" || type === "hitwicket" || type === "hw") {
+      return bowler ? `HIT WKT B ${bowler}` : "HIT WICKET";
+    }
+    if (type === "retired" || type === "retired hurt" || type === "retiredhurt") {
+      return "RETIRED HURT";
+    }
+    if (type === "obstructing") return "OBSTRUCTING THE FIELD";
+    if (type === "timed out") return "TIMED OUT";
+    return type.toUpperCase();
+  }
+
+  const batted =
+    (Number(st.balls)||0) > 0 || (Number(st.runs)||0) > 0 ||
+    (Number(st.fours)||0) > 0 || (Number(st.sixes)||0) > 0;
+  if (batted || onCrease) return "NOT OUT";
+
+  return "";
+}
+
+const SCREENS = ["lowerThird","bannerScreen","targetScreen","playerDetailScreen","fowScreen","partnershipScreen","customScreen","fullScreen","eventScreen"];
+
+function hideAllScreens(exceptId){
+  SCREENS.forEach(id=>{
+    if (id === exceptId) return;
+    const el = $(id);
+    if (!el) return;
+    if (el.classList.contains("visible")){
+      el.classList.remove("visible");
+      el.classList.add("leaving");
+      setTimeout(()=>el.classList.remove("leaving"), 450);
+    } else {
+      el.classList.remove("visible","leaving");
+    }
+  });
+}
+function showScreen(id){
+  const el = $(id);
+  if (!el) return;
+  const wasVisible = el.classList.contains("visible");
+  hideAllScreens(id);
+  if (!wasVisible){
+    el.classList.remove("visible","leaving");
+    void el.offsetWidth;
+    requestAnimationFrame(()=> el.classList.add("visible"));
+  } else {
+    el.classList.add("visible");
+  }
+}
+function hideScreen(id){
+  const el = $(id);
+  if (!el) return;
+  el.classList.remove("visible");
+  el.classList.add("leaving");
+  setTimeout(()=>el.classList.remove("leaving"), 450);
+}
+function setFullMode(mode){
+  const fs = $("fullScreen");
+  if (!fs) return;
+  fs.classList.remove("mode-xi","mode-score","mode-summary");
+  if (mode === "xi") fs.classList.add("mode-xi");
+  else if (mode === "score") fs.classList.add("mode-score");
+  else if (mode === "summary") fs.classList.add("mode-summary");
+}
+
+/* ============================================================
+   ROTATING CENTRE STAT
+   ============================================================ */
+const ROT_MS = 5000;
+let rotIndex = 0;
+
+function inningsFours(){
+  const direct = Number(S?.fours);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  let t = 0;
+  const b = S?.batters || {};
+  Object.keys(b).forEach(n => { t += Number(b[n]?.fours || 0); });
+  return t;
+}
+function inningsSixes(){
+  const direct = Number(S?.sixes);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  let t = 0;
+  const b = S?.batters || {};
+  Object.keys(b).forEach(n => { t += Number(b[n]?.sixes || 0); });
+  return t;
+}
+function projectedScore(){
+  if (!S) return 0;
+  const runs = Number(S.runs || 0);
+  const maxOvers = Number(S.maxOvers || 0);
+  const balls = Number(S.legalBalls || 0);
+  if (!maxOvers || balls >= maxOvers * 6) return runs;
+  return Math.round(crr() * maxOvers);
+}
+function rotSize(v){
+  const len = String(v ?? "").length;
+  if (len > 24) return "long";
+  if (len > 13) return "mid";
+  return "";
+}
+function rotItems(){
+  if (!S) return [];
+  const innings  = Number(S.innings) || 1;
+  const isChase  = innings === 2 && Number(S.target) > 0;
+  const items = [];
+
+  const matchName = String(S.matchName || `${teamName("A")} VS ${teamName("B")}`).toUpperCase();
+  items.push({ k:"MATCH", v: matchName, size: rotSize(matchName) });
+
+  if (S.tournament){
+    const tour = String(S.tournament).toUpperCase();
+    items.push({ k:"TOURNAMENT", v: tour, size: rotSize(tour) });
+  }
+  if (S.venue){
+    const ven = String(S.venue).toUpperCase();
+    items.push({ k:"VENUE", v: ven, size: rotSize(ven) });
+  }
+
+  if (S.tossWinner){
+    const dec = String(S.tossDecision || "").toLowerCase();
+    const decTxt = dec === "bat" ? " • CHOSE TO BAT" : dec === "bowl" ? " • CHOSE TO BOWL" : "";
+    const tv = `${teamName(S.tossWinner)} WON THE TOSS${decTxt}`;
+    items.push({ k:"TOSS", v: tv, size: rotSize(tv) });
+  } else {
+    items.push({ k:"TOSS", v:"NOT AVAILABLE", size:"mid" });
+  }
+
+  items.push({ k:"INNINGS", v: isChase ? "2ND INNINGS" : "1ST INNINGS", size:"mid" });
+  items.push({ k:"CURRENT RUN RATE", v: crr().toFixed(2) });
+
+  if (!isChase){
+    items.push({ k:"PROJECTED SCORE", v: String(projectedScore()) });
+  }
+
+  if (isChase){
+    items.push({ k:"TARGET", v: String(S.target), hl:true });
+    items.push({ k:"REQUIRED RUN RATE", v: rrr().toFixed(2), hl:true });
+    const need = `${runsToWin()} RUNS FROM ${ballsRemaining()} BALLS`;
+    items.push({ k:"NEED", v: need, size: rotSize(need), hl:true });
+  }
+
+  items.push({ k:"FOURS", v: String(inningsFours()) });
+  items.push({ k:"SIXES", v: String(inningsSixes()) });
+
+  return items;
+}
+function paintRot(animate){
+  const items = rotItems();
+  const kEl = $("ltRotK"), vEl = $("ltRotV"), wrap = $("ltRotStat");
+  if (!items.length || !kEl || !vEl) return;
+  if (rotIndex >= items.length || rotIndex < 0) rotIndex = 0;
+
+  const it  = items[rotIndex];
+  const sz  = it.size || rotSize(it.v);
+  const cls = "v"
+    + (sz === "mid"  ? " mid"  : "")
+    + (sz === "long" ? " long" : "")
+    + (it.hl ? " hl" : "");
+
+  if (kEl.textContent !== it.k) kEl.textContent = it.k;
+  if (vEl.textContent !== it.v) vEl.textContent = it.v;
+
+  if (animate){
+    vEl.className = "v"; void vEl.offsetWidth; vEl.className = cls;
+    if (wrap){
+      wrap.classList.remove("rotIn"); void wrap.offsetWidth;
+      wrap.classList.add("rotIn");
+    }
+    const bar = $("ltRotBar");
+    if (bar){
+      bar.style.animation = "none"; void bar.offsetWidth;
+      bar.style.animation = "rotProgress " + (ROT_MS/1000) + "s linear both";
+    }
+  } else if (vEl.className !== cls){
+    vEl.className = cls;
+  }
+}
+function advanceRot(){
+  const items = rotItems();
+  if (!items.length) return;
+  rotIndex = (rotIndex + 1) % items.length;
+  paintRot(true);
+}
+setInterval(advanceRot, ROT_MS);
+
+/* LOWER THIRD */
+function renderLowerThird(){
+  const bat = S.battingTeam || "A";
+  $("ltTeamName").textContent = teamName(bat);
+  $("ltRuns").textContent     = `${S.runs}/${S.wickets}`;
+  $("ltOvers").textContent    = `${oversText(S.legalBalls)} OV`;
+  $("ltInnings").textContent  = Number(S.innings) === 2 ? "2ND INN" : "1ST INN";
+  $("ltBallsLeft").textContent = Number(S.innings) === 2 && S.target
+    ? `${runsToWin()}N / ${ballsRemaining()}B`
+    : `${ballsRemaining()}B LEFT`;
+
+  const b1 = battingStats(S.striker);
+  const b2 = battingStats(S.nonStriker);
+  const bw = bowlingStats(S.bowler);
+  $("ltB1Name").textContent = safe(S.striker, "STRIKER");
+  $("ltB1Stat").textContent = `${b1.runs} (${b1.balls})`;
+  $("ltB2Name").textContent = safe(S.nonStriker, "NON-STRIKER");
+  $("ltB2Stat").textContent = `${b2.runs} (${b2.balls})`;
+  $("ltBowlName").textContent = safe(S.bowler, "BOWLER");
+  $("ltBowlStat").textContent = `${oversText(bw.balls)}-${bw.runs}-${bw.wickets}`;
+
+  const over = $("ltOverBalls");
+  const balls = Array.isArray(S.currentOverBalls) ? S.currentOverBalls : [];
+  const sig = balls.map(b=>`${b.label}|${b.runs}|${b.wicket?1:0}`).join("~");
+  if (over.dataset.sig !== sig){
+    over.dataset.sig = sig;
+    over.innerHTML = balls.map((b,i)=>{
+      const label = String(b.label||"");
+      let cls = "ball";
+      if (b.wicket) cls += " w";
+      else if (label.startsWith("WD")) cls += " wd";
+      else if (label.startsWith("NB")) cls += " nb";
+      else if (label === "4" || b.runs === 4) cls += " r4";
+      else if (label === "6" || b.runs === 6) cls += " r6";
+      else if (b.runs === 0) cls += " dot";
+      const isNew = i === balls.length - 1;
+      return `<div class="${cls}${isNew?" enter":""}">${esc(label||b.runs||"•")}</div>`;
+    }).join("");
+  }
+
+  paintRot(false);
+}
+
+/* BANNER */
+function renderBanner(type){
+  const card = $("bannerCard");
+  card.classList.remove("result");
+  let icon = "🏆", kicker = "TOURNAMENT", title = "", sub = "";
+  switch(type){
+    case "tournament":
+      icon = "🏆"; kicker = "TOURNAMENT";
+      title = S.tournament || "BRKLIVE19";
+      sub = S.matchType ? `${String(S.matchType).toUpperCase()} • LIVE` : "LIVE";
+      break;
+    case "venue":
+      icon = "📍"; kicker = "VENUE";
+      title = S.venue || "STADIUM";
+      sub = S.matchName || `${teamName("A")} vs ${teamName("B")}`;
+      break;
+    case "match":
+      icon = "⚔️"; kicker = "MATCH";
+      title = `${teamName("A")} vs ${teamName("B")}`;
+      sub = S.tournament ? String(S.tournament).toUpperCase() : `MATCH ${S.matchNo||1} • ${S.maxOvers||0} OVERS`;
+      break;
+    case "toss":
+      icon = "🪙"; kicker = "TOSS";
+      title = `${teamName(S.tossWinner||"A")} WON THE TOSS`;
+      sub = S.tossDecision === "bat" ? "ELECTED TO BAT FIRST" : "ELECTED TO BOWL FIRST";
+      break;
+    case "result":
+      icon = "🏆"; kicker = "RESULT";
+      title = S.resultText || "MATCH COMPLETE";
+      sub = S.tournament || S.matchName || `${teamName("A")} vs ${teamName("B")}`;
+      card.classList.add("result");
+      break;
+  }
+  $("bannerIcon").textContent   = icon;
+  $("bannerKicker").textContent = kicker;
+  $("bannerTitle").textContent  = title;
+  $("bannerSub").textContent    = sub;
+}
+
+/* TARGET */
+function renderTarget(){
+  if (!S) return;
+  let main = "", label = "TARGET", sub = "";
+  const innings = Number(S.innings)||1;
+  const target  = Number(S.target)||0;
+  if (S.status === "completed" && S.resultText){
+    label = "RESULT"; main = String(S.resultText).toUpperCase(); sub = "";
+  } else if (innings === 2 && target){
+    if (S.started){
+      const need = runsToWin(), balls = ballsRemaining();
+      label = "CHASE";
+      main  = `TO WIN NEED ${need} RUN${need===1?"":"S"} FROM ${balls} BALL${balls===1?"":"S"}`;
+      sub   = `${teamName(S.battingTeam)} (${teamShort(S.battingTeam)})`;
+    } else {
+      label = "TARGET"; main = `TARGET ${target}`;
+      sub   = `${teamName(S.battingTeam)} (${teamShort(S.battingTeam)}) TO CHASE`;
+    }
+  } else {
+    label = "FIRST INNINGS";
+    main  = `${teamName(S.battingTeam)} (${teamShort(S.battingTeam)}) BATTING`;
+    sub   = "TARGET NOT SET";
+  }
+  $("tLabel").textContent = label;
+  $("tMain").textContent  = main;
+  $("tSub").textContent   = sub;
+}
+
+/* PLAYER DETAIL */
+function renderPlayerDetail(slot, playerName){
+  const role = slot === "B1" ? "STRIKER" : slot === "B2" ? "NON-STRIKER" : "BOWLER";
+  $("pdAvatar").textContent = slot;
+  $("pdRole").textContent   = role;
+  $("pdName").textContent   = safe(playerName, "PLAYER");
+
+  const atCrease = [S.striker, S.nonStriker].map(n=>String(n||"").trim().toLowerCase());
+  const isAtCrease = atCrease.includes(String(playerName||"").trim().toLowerCase());
+
+  let cells = [];
+  if (slot === "B1" || slot === "B2"){
+    const st = battingStats(playerName);
+    const sr = st.balls ? ((st.runs/st.balls)*100).toFixed(1) : "0.0";
+    const dis = dismissalText(st, isAtCrease) || "—";
+    cells = [
+      { k:"RUNS", v:st.runs }, { k:"BALLS", v:st.balls },
+      { k:"FOURS", v:st.fours }, { k:"SIXES", v:st.sixes },
+      { k:"STRIKE RATE", v:sr, accent:true },
+      { k:"STATUS", v: st.out ? "OUT" : "BATTING", accent:true },
+      { k:"DISMISSAL", v: dis },
+      { k:"TEAM", v: teamShort(S.battingTeam) }
+    ];
+  } else {
+    const st = bowlingStats(playerName);
+    const eco = st.balls ? (st.runs/(st.balls/6)).toFixed(2) : "0.00";
+    cells = [
+      { k:"OVERS", v:oversText(st.balls) }, { k:"MAIDENS", v:0 },
+      { k:"RUNS", v:st.runs }, { k:"WICKETS", v:st.wickets, accent:true },
+      { k:"ECONOMY", v:eco, accent:true }, { k:"TEAM", v: teamShort(S.bowlingTeam) },
+      { k:"BOWLING AVG", v: st.wickets ? (st.runs/st.wickets).toFixed(1) : "—" },
+      { k:"STATUS", v:"BOWLING" }
+    ];
+  }
+  $("pdStats").innerHTML = cells.map(c=>
+    `<div class="cell"><div class="k">${esc(c.k)}</div><div class="v${c.accent?" accent":""}">${esc(c.v)}</div></div>`
+  ).join("");
+}
+
+/* FOW */
+function renderFOW(){
+  const list = Array.isArray(S.fallWickets) ? S.fallWickets : [];
+  if (!list.length) return;
+  const w = list[list.length-1];
+  $("fowScore").textContent = `${w.score}/${w.wicket}`;
+  const cells = [
+    { k:"BATTER",  v: w.player || "—" },
+    { k:"DISMISSAL", v: `${w.type||""}${w.bowler?` (${w.bowler})`:""}` },
+    { k:"SCORE",   v: `${w.score}/${w.wicket}` },
+    { k:"OVER",    v: w.overs || "0.0" },
+    { k:"BATTER STATS", v: `${w.runs||0} (${w.balls||0})` },
+    { k:"STRIKE RATE", v: w.sr || "0.00" }
+  ];
+  $("fowRow").innerHTML = cells.map(c=>
+    `<div class="cell"><div class="k">${esc(c.k)}</div><div class="v">${esc(c.v)}</div></div>`
+  ).join("");
+}
+
+/* PARTNERSHIP */
+function renderPartnership(){
+  const b1 = battingStats(S.striker);
+  const b2 = battingStats(S.nonStriker);
+  $("psB1Name").textContent = safe(S.striker, "—");
+  $("psB1Stat").textContent = `${b1.runs} (${b1.balls})`;
+  $("psB2Name").textContent = safe(S.nonStriker, "—");
+  $("psB2Stat").textContent = `${b2.runs} (${b2.balls})`;
+  $("psTotal").textContent  = `${S.partnershipRuns||0} (${S.partnershipBalls||0})`;
+  $("psTotalName").textContent = `${teamShort(S.battingTeam)} PAIR`;
+}
+
+/* CUSTOM */
+function renderCustom(){
+  $("customBox").textContent = (S.customLower && S.customLower.text) || "CUSTOM MESSAGE";
+}
+
+/* FULL HEAD */
+function setFullHead(icon, title, sub){
+  $("fsIcon").textContent  = icon;
+  $("fsTitle").textContent = title;
+  $("fsSub").textContent   = sub || "";
+  $("fsTour").textContent  = tournamentLine();
+}
+
+/* PLAYING XI */
+function renderPlayingXI(){
+  setFullMode("xi");
+  setFullHead("👥", "PLAYING XI", S.matchName || `${teamName("A")} vs ${teamName("B")}`);
+  const listA = xiList("A");
+  const listB = xiList("B");
+
+  $("fsBody").innerHTML = `
+    <div class="fsGrid2">
+      <div class="fsCol">
+        <div class="colHead">${esc(teamName("A"))} — ${listA.length}</div>
+        <div class="colBody xiBody stagger">
+          ${listA.length ? listA.map((p,i)=>`<div class="xiItem"><span class="no">${i+1}</span><span class="nm">${esc(p)}</span></div>`).join("") : `<div class="xiItem"><span class="nm">NO XI</span></div>`}
+        </div>
+      </div>
+      <div class="fsCol">
+        <div class="colHead">${esc(teamName("B"))} — ${listB.length}</div>
+        <div class="colBody xiBody stagger">
+          ${listB.length ? listB.map((p,i)=>`<div class="xiItem"><span class="no">${i+1}</span><span class="nm">${esc(p)}</span></div>`).join("") : `<div class="xiItem"><span class="nm">NO XI</span></div>`}
+        </div>
+      </div>
+    </div>`;
+}
+
+/* MATCH SUMMARY */
+function inningsSnapshot(which){
+  const cur = Number(S.innings)||1;
+  if (which === 1){
+    if (cur === 1) return { team:S.battingTeam, runs:S.runs||0, wickets:S.wickets||0, balls:S.legalBalls||0, extras:S.extras||0, batters:S.batters||{}, bowlers:S.bowlers||{} };
+    if (S.firstInnings && S.firstInnings.team) return S.firstInnings;
+    return null;
+  }
+  if (which === 2){
+    if (cur === 2) return { team:S.battingTeam, runs:S.runs||0, wickets:S.wickets||0, balls:S.legalBalls||0, extras:S.extras||0, batters:S.batters||{}, bowlers:S.bowlers||{} };
+    if (S.secondInnings && S.secondInnings.team) return S.secondInnings;
+    return null;
+  }
+  return null;
+}
+function teamScoreForSummary(side){
+  const i1 = inningsSnapshot(1);
+  const i2 = inningsSnapshot(2);
+  const active = (Number(S.innings) === 1 && S.battingTeam === side) || (Number(S.innings) === 2 && S.battingTeam === side);
+  if (i1 && i1.team === side) return { score:`${i1.runs}/${i1.wickets}`, overs:oversText(i1.balls), active: active && Number(S.innings)===1 };
+  if (i2 && i2.team === side) return { score:`${i2.runs}/${i2.wickets}`, overs:oversText(i2.balls), active: active && Number(S.innings)===2 };
+  return { score:"YET TO BAT", overs:"", active:false };
+}
+function renderMatchSummary(){
+  setFullMode("summary");
+  setFullHead("📋", "MATCH SUMMARY", S.resultText || (S.status === "completed" ? "COMPLETED" : "IN PROGRESS"));
+
+  const scoreA = teamScoreForSummary("A");
+  const scoreB = teamScoreForSummary("B");
+
+  const allBatters = {}, allBowlers = {};
+  const i1 = inningsSnapshot(1), i2 = inningsSnapshot(2);
+  if (i1 && i1.batters) Object.assign(allBatters, i1.batters);
+  if (i2 && i2.batters) Object.assign(allBatters, i2.batters);
+  if (i1 && i1.bowlers) Object.assign(allBowlers, i1.bowlers);
+  if (i2 && i2.bowlers) Object.assign(allBowlers, i2.bowlers);
+
+  const topBatters = Object.entries(allBatters)
+    .filter(([n,st])=>st && (Number(st.balls)>0 || Number(st.runs)>0))
+    .sort((a,b)=> (Number(b[1].runs)||0) - (Number(a[1].runs)||0))
+    .slice(0,6);
+  const topBowlers = Object.entries(allBowlers)
+    .filter(([n,st])=>st && (Number(st.balls)>0 || Number(st.runs)>0 || Number(st.wickets)>0))
+    .sort((a,b)=> (Number(b[1].wickets)||0) - (Number(a[1].wickets)||0) || (Number(a[1].runs)||0) - (Number(b[1].runs)||0))
+    .slice(0,6);
+
+  const resultText = S.resultText || S.matchResult || (S.status === "completed" ? "MATCH COMPLETED" : "MATCH IN PROGRESS");
+
+  $("fsBody").innerHTML = `
+    <div class="msWrap">
+      <div class="msScores">
+        <div class="msTeam ${scoreA.active?"active":""}">
+          <div class="msTeamName">${esc(teamName("A"))} (${esc(teamShort("A"))})</div>
+          <div class="msTeamScore">${esc(scoreA.score)}</div>
+          <div class="msTeamOv">${scoreA.overs ? scoreA.overs+" OVERS" : "—"}</div>
+        </div>
+        <div class="msVs">VS</div>
+        <div class="msTeam ${scoreB.active?"active":""}">
+          <div class="msTeamName">${esc(teamName("B"))} (${esc(teamShort("B"))})</div>
+          <div class="msTeamScore">${esc(scoreB.score)}</div>
+          <div class="msTeamOv">${scoreB.overs ? scoreB.overs+" OVERS" : "—"}</div>
+        </div>
+      </div>
+      <div class="msGrid">
+        <div class="msPanel">
+          <div class="msPanelHead">TOP BATTERS</div>
+          <div class="msPanelBody">
+            ${topBatters.length ? topBatters.map(([n,st])=>`
+              <div class="msRow">
+                <span class="msName">${esc(n)}</span>
+                <span class="msStat">${esc(st.runs||0)} (${esc(st.balls||0)})</span>
+              </div>`).join("") : `<div class="msRow"><span class="msName">NO DATA YET</span></div>`}
+          </div>
+        </div>
+        <div class="msPanel">
+          <div class="msPanelHead">TOP BOWLERS</div>
+          <div class="msPanelBody">
+            ${topBowlers.length ? topBowlers.map(([n,st])=>`
+              <div class="msRow">
+                <span class="msName">${esc(n)}</span>
+                <span class="msStat">${esc(st.wickets||0)}/${esc(st.runs||0)}</span>
+              </div>`).join("") : `<div class="msRow"><span class="msName">NO DATA YET</span></div>`}
+          </div>
+        </div>
+      </div>
+      <div class="msResult">${esc(resultText)}</div>
+    </div>`;
+}
+
+/* SCORECARD ROWS */
+function scRows(batters, order, atCrease){
+  const names = order && order.length ? order : Object.keys(batters || {});
+  const crease = new Set((atCrease||[]).map(n=>String(n).trim().toLowerCase()));
+  return names.map(n=>{
+    const st = batters[n] || {};
+    const sr = st.balls ? ((st.runs/st.balls)*100).toFixed(1) : "0.0";
+    const cls = st.out ? "out" : "notout";
+    const dis = dismissalText(st, crease.has(String(n).trim().toLowerCase()));
+    return `<tr class="${cls}">
+      <td>${esc(n)}</td>
+      <td class="dismissal" title="${esc(dis)}">${esc(dis)}</td>
+      <td class="num">${esc(st.runs||0)}</td>
+      <td class="num">${esc(st.balls||0)}</td>
+      <td class="num">${esc(st.fours||0)}</td>
+      <td class="num">${esc(st.sixes||0)}</td>
+      <td class="num">${esc(sr)}</td>
+    </tr>`;
+  }).join("");
+}
+function bowlRows(bowlers){
+  return Object.keys(bowlers||{}).map(n=>{
+    const st = bowlers[n] || {};
+    const eco = st.balls ? (st.runs/(st.balls/6)).toFixed(2) : "0.00";
+    return `<tr>
+      <td>${esc(n)}</td>
+      <td class="num">${esc(oversText(st.balls||0))}</td>
+      <td class="num">${esc(st.runs||0)}</td>
+      <td class="num">${esc(st.wickets||0)}</td>
+      <td class="num">${esc(eco)}</td>
+    </tr>`;
+  }).join("");
+}
+
+/* Total row */
+function totalRow(snap){
+  const runs   = Number(snap?.runs)||0;
+  const balls  = Number(snap?.balls)||0;
+  const extras = Number(snap?.extras)||0;
+  const rr     = balls ? ((runs/balls)*6).toFixed(2) : "0.00";
+  return `<tr class="total">
+    <td colspan="2">TOTAL <span class="ex">(EXTRAS ${esc(extras)})</span></td>
+    <td class="num big">${esc(runs)}</td>
+    <td class="num">${esc(balls)}</td>
+    <td class="num">—</td>
+    <td class="num">—</td>
+    <td class="num">${esc(rr)}</td>
+  </tr>`;
+}
+
+/* SCORECARD */
+function renderScorecard(inningsNo){
+  inningsNo = Number(inningsNo) || 1;
+  setFullMode("score");
+  const snap = inningsNo === 2 ? inningsSnapshot(2) : inningsSnapshot(1);
+  const team = snap?.team || (inningsNo===1 ? S.battingTeam : (S.battingTeam==="A"?"B":"A"));
+  setFullHead(
+    "📊",
+    inningsNo === 1 ? "1ST INNINGS SCORECARD" : "2ND INNINGS SCORECARD",
+    `${teamName(team)} (${teamShort(team)}) ${snap?.runs||0}/${snap?.wickets||0} (${oversText(snap?.balls||0)})`
+  );
+  const batters = snap?.batters || {};
+  const bowlers = snap?.bowlers || {};
+  const xi = xiList(team);
+  const atCrease = (Number(S.innings) === inningsNo) ? [S.striker, S.nonStriker].filter(Boolean) : [];
+
+  $("fsBody").innerHTML = `
+    <div class="fsGrid2">
+      <div class="fsCol">
+        <div class="colHead">BATTING — ${esc(teamName(team))}</div>
+        <div class="colBody">
+          <table class="scTable batTable">
+            <thead>
+              <tr>
+                <th>BATTER</th>
+                <th>DISMISSAL</th>
+                <th class="num">R</th>
+                <th class="num">B</th>
+                <th class="num">4s</th>
+                <th class="num">6s</th>
+                <th class="num">SR</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${scRows(batters, xi, atCrease)}
+              ${totalRow(snap)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="fsCol">
+        <div class="colHead">BOWLING</div>
+        <div class="colBody">
+          <table class="scTable bowlTable">
+            <thead><tr><th>BOWLER</th><th class="num">O</th><th class="num">R</th><th class="num">W</th><th class="num">ECO</th></tr></thead>
+            <tbody>${bowlRows(bowlers) || `<tr><td colspan="5">NO BOWLING DATA</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+    </div>`;
+}
+
+/* INNINGS DETAIL */
+function renderInningsDetail(mode){
+  const isSecond = /2$/.test(mode);
+  const isBowling = /^bowling/.test(mode);
+  setFullMode("score");
+  const snap = isSecond ? inningsSnapshot(2) : inningsSnapshot(1);
+  const team = snap?.team || (isSecond ? (S.battingTeam==="A"?"B":"A") : S.battingTeam);
+  setFullHead(
+    isBowling ? "🎯" : "🏏",
+    `${isSecond?"2ND":"1ST"} INNINGS — ${isBowling?"BOWLING":"BATTING"}`,
+    `${teamName(team)} (${teamShort(team)})`
+  );
+
+  if (isBowling){
+    const bowlers = snap?.bowlers || {};
+    $("fsBody").innerHTML = `
+      <div class="fsGrid2" style="grid-template-columns:1fr">
+        <div class="fsCol">
+          <div class="colHead">BOWLING — ${esc(teamName(team))}</div>
+          <div class="colBody">
+            <table class="scTable bowlTable">
+              <thead><tr><th>BOWLER</th><th class="num">O</th><th class="num">R</th><th class="num">W</th><th class="num">ECO</th></tr></thead>
+              <tbody>${bowlRows(bowlers) || `<tr><td colspan="5">NO BOWLING DATA</td></tr>`}</tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  } else {
+    const batters = snap?.batters || {};
+    const atCrease = (Number(S.innings) === (isSecond?2:1)) ? [S.striker, S.nonStriker].filter(Boolean) : [];
+    $("fsBody").innerHTML = `
+      <div class="fsGrid2" style="grid-template-columns:1fr">
+        <div class="fsCol">
+          <div class="colHead">BATTING — ${esc(teamName(team))}</div>
+          <div class="colBody">
+            <table class="scTable batTable">
+              <thead>
+                <tr>
+                  <th>BATTER</th>
+                  <th>DISMISSAL</th>
+                  <th class="num">R</th>
+                  <th class="num">B</th>
+                  <th class="num">4s</th>
+                  <th class="num">6s</th>
+                  <th class="num">SR</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${scRows(batters, null, atCrease)}
+                ${totalRow(snap)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+  }
+}
+
+/* EVENT */
+const EVENT_MAP = {
+  "FOUR":{ic:"4️⃣",cls:"four",sub:"BOUNDARY"},
+  "SIX":{ic:"6️⃣",cls:"six",sub:"MAXIMUM"},
+  "WICKET":{ic:"🔴",cls:"wicket",sub:"OUT"},
+  "RUN OUT":{ic:"🏃",cls:"runout",sub:"RUN OUT"},
+  "FREE HIT":{ic:"🟡",cls:"freehit",sub:"FREE HIT"},
+  "HAT-TRICK BALL":{ic:"🎩",cls:"hattrick",sub:"HAT-TRICK"}
+};
+function renderEvent(type){
+  const e = EVENT_MAP[String(type).toUpperCase()] || { ic:"🏏", cls:"", sub:"BRKLIVE19" };
+  const card = $("evCard");
+  card.className = "evCard " + e.cls;
+  $("evIcon").textContent = e.ic;
+  $("evText").textContent = String(type).toUpperCase();
+  $("evSub").textContent  = e.sub;
+}
+
+/* MASTER RENDER */
+function render(){
+  if (!S) return;
+  const w = $("waiting");
+  if (w) w.style.display = "none";
+
+  const ov = S.overlay || {};
+  const broadcast = S.broadcast || {};
+  const view = String(ov.view || "default").toLowerCase();
+  const mode = String(S.mode || "default").toLowerCase().replace(/\s+/g, "");
+
+  const eventId = broadcast.id || broadcast.eventId || "";
+  if (broadcast.active && eventId && eventId !== lastEventId){
+    lastEventId = eventId;
+    lastEventTime = Date.now();
+    renderEvent(broadcast.type || broadcast.text || "");
+    showScreen("eventScreen");
+    setTimeout(()=>{
+      if (Date.now() - lastEventTime >= 3100) hideScreen("eventScreen");
+    }, 3200);
+    renderLowerThird();
+    return;
+  }
+
+  if (mode === "playingxi" || mode === "xi" || view === "playingxi"){ renderPlayingXI(); showScreen("fullScreen"); return; }
+  if (mode === "summary" || mode === "matchsummary" || view === "summary"){ renderMatchSummary(); showScreen("fullScreen"); return; }
+  if (mode === "scorecard1"){ renderScorecard(1); showScreen("fullScreen"); return; }
+  if (mode === "scorecard2"){ renderScorecard(2); showScreen("fullScreen"); return; }
+  if (mode === "batting1" || mode === "batting2" || mode === "bowling1" || mode === "bowling2"){
+    renderInningsDetail(mode); showScreen("fullScreen"); return;
+  }
+
+  if (S.customLower && S.customLower.active){ renderCustom(); showScreen("customScreen"); return; }
+  if (ov.partnership && ov.partnership.active){ renderPartnership(); showScreen("partnershipScreen"); return; }
+  if (ov.showFOW){ renderFOW(); showScreen("fowScreen"); return; }
+
+  if (ov.playerLower && ov.playerLower.active){
+    renderPlayerDetail(String(ov.playerLower.slot||"B1").toUpperCase(), ov.playerLower.player);
+    showScreen("playerDetailScreen"); return;
+  }
+  if (ov.showBowler){ renderPlayerDetail("BOWLER", S.bowler); showScreen("playerDetailScreen"); return; }
+
+  if (ov.showTarget || view === "target"){ renderTarget(); showScreen("targetScreen"); return; }
+
+  if (ov.showTournament || view === "tournament"){ renderBanner("tournament"); showScreen("bannerScreen"); return; }
+  if (ov.showVenue      || view === "venue"){      renderBanner("venue");      showScreen("bannerScreen"); return; }
+  if (ov.showMatch      || view === "match"){      renderBanner("match");      showScreen("bannerScreen"); return; }
+  if (ov.showToss       || view === "toss"){       renderBanner("toss");       showScreen("bannerScreen"); return; }
+  if (ov.showResult     || view === "result"){     renderBanner("result");     showScreen("bannerScreen"); return; }
+
+  renderLowerThird();
+  if (ov.scoreVisible === false){ hideAllScreens(null); return; }
+  showScreen("lowerThird");
+}
+
+/* DATA INTAKE */
+function applyData(data){
+  if (!data || typeof data !== "object") return;
+  const __expectedMatch = new URLSearchParams(location.search).get('match') || new URLSearchParams(location.search).get('matchId') || '';
+  if (__expectedMatch && String(data.matchId || '') !== String(__expectedMatch)) return;
+  const incomingVersion = Number(data.__bridgeUpdatedAt || data.updatedAt || data.overlayControlAt || 0);
+  if (incomingVersion && incomingVersion < lastDataVersion) return;
+  if (incomingVersion) lastDataVersion = incomingVersion;
+
+  S = Object.assign({}, S || {}, data);
+  if (!S.overlay) S.overlay = {};
+  if (!S.customLower) S.customLower = { text:"", active:false };
+  if (!S.broadcast) S.broadcast = {};
+  render();
+}
+
+if (liveRef){
+  try {
+    const selectedMatchId = new URLSearchParams(location.search).get("match") || new URLSearchParams(location.search).get("matchId") || "";
+    if(!selectedMatchId) onValue(liveRef, snap => { const d = snap.val(); if (d) applyData(d); },
+      err => console.warn("Firebase error:", err));
+    if(selectedMatchId) onValue(ref(db,"liveScoreByMatch/"+encodeURIComponent(selectedMatchId)),snap=>{const d=snap.val();if(d && String(d.matchId||selectedMatchId)===String(selectedMatchId)) applyData(d);},err=>console.warn("Firebase match listener:",err));
+  } catch(e){ console.warn("Firebase listener failed", e); }
+}
+
+function bcHandler(ev){ const m = ev.data; if (m && m.type === "LIVE_SCORE" && m.data) applyData(m.data); }
+if (bcOverlay) bcOverlay.addEventListener("message", bcHandler);
+if (bcScorer)  bcScorer.addEventListener("message", bcHandler);
+
+let lastLocalTick = 0;
+function pollLocal(){
+  try {
+    const tick = Number(localStorage.getItem("brklive19_liveScore_tick") || 0);
+    if (tick && tick !== lastLocalTick){
+      lastLocalTick = tick;
+      const raw = localStorage.getItem("brklive19_liveScore") || localStorage.getItem("brklive19_last_liveScore");
+      if (raw) { const d=JSON.parse(raw); if (!selectedMatchId || String(d.matchId||"")===String(selectedMatchId)) applyData(d); }
+    }
+  } catch(e){}
+}
+setInterval(pollLocal, 500);
+pollLocal();
+
+window.addEventListener("storage", e=>{
+  if (e.key === "brklive19_liveScore" && e.newValue){
+    try { applyData(JSON.parse(e.newValue)); } catch(_){}
+  }
+});
+
+console.log("BROADCAST CHYRON overlay ready.");
+</script>
+</body>
+</html>
