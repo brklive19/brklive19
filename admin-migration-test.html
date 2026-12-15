@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BRKLIVE19 Admin Migration Preflight</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#08111f;color:#eef4ff;font:16px/1.5 system-ui,Arial,sans-serif}
+main{max-width:850px;margin:36px auto;padding:24px}.card{background:#111e31;border:1px solid #263954;border-radius:16px;padding:22px;margin:16px 0}
+h1{margin:0 0 8px;font-size:27px}h2{font-size:18px;margin:0 0 12px}.muted{color:#a9bad1}.status{padding:12px;border-radius:10px;background:#1a2c43;margin:12px 0}.ok{color:#7ce5ad}.warn{color:#ffd27a}.bad{color:#ff9696}
+button,input{font:inherit}button{background:#12a8ce;color:#03111b;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer}
+input[type=file]{display:block;width:100%;margin:12px 0;padding:12px;background:#0a1728;border:1px solid #314967;border-radius:10px;color:#fff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#081522;padding:14px;border-radius:10px;color:#cfe3ff}
+.small{font-size:13px}.hidden{display:none}
+</style></head>
+<body><main>
+<h1>BRKLIVE19 Admin Migration Preflight</h1>
+<p class="muted">A safety check for your existing admin data. This page does not change Firebase data or website records.</p>
+<section class="card"><h2>1. Firebase admin session</h2><div id="authStatus" class="status">Checking Firebase sign-in…</div><div id="userInfo" class="small muted"></div></section>
+<section class="card"><h2>2. Select your browser backup</h2><p class="muted">Choose <b>BRKLIVE19-admin-browser-backup.json</b> downloaded from your admin browser.</p><input id="backupFile" type="file" accept=".json,application/json"><div id="backupStatus" class="status">No backup selected.</div><pre id="summary" class="hidden"></pre></section>
+<section class="card"><h2>3. Migration safety</h2><div class="status warn">Preflight only — no Firebase write is performed. The current database rules do not yet authorize the new per-user data path. Do not change rules or deploy until the migration plan and rules are reviewed.</div><p class="small muted">Your original browser data and Firebase records remain unchanged. This tool checks the admin UID and validates the backup structure only.</p></section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+<script>
+(function(){
+'use strict';
+const ADMIN_UID='3gWNbfD8gLXXF7m3nH46Hq5ve042';
+const firebaseConfig={
+ apiKey:"AIzaSyBLWq1bqJ32F2cg3mqYQ0uwXcS3zvTA3A4",
+ authDomain:"brklive19-2bab4.firebaseapp.com",
+ databaseURL:"https://brklive19-2bab4-default-rtdb.asia-southeast1.firebasedatabase.app",
+ projectId:"brklive19-2bab4",
+ storageBucket:"brklive19-2bab4.firebasestorage.app",
+ messagingSenderId:"294058533898",
+ appId:"1:294058533898:web:4996705937e969939cabf3",
+ measurementId:"G-RW18E7LVEX"
+};
+const authEl=document.getElementById('authStatus'), userEl=document.getElementById('userInfo');
+try{if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
+firebase.auth().onAuthStateChanged(user=>{
+ if(!user){authEl.textContent='Not signed in. Sign in at https://brklive19.in in this browser, then reload this page.';authEl.className='status warn';userEl.textContent='';return;}
+ const match=user.uid===ADMIN_UID;
+ authEl.textContent=match?'Verified: signed in as the existing BRKLIVE19 admin.':'Signed in, but this is NOT the existing admin account. Migration is blocked.';
+ authEl.className='status '+(match?'ok':'bad');
+ userEl.textContent='Email: '+(user.email||'(not available)')+' | UID: '+user.uid;
+});}catch(e){authEl.textContent='Firebase initialization error: '+e.message;authEl.className='status bad';}
+document.getElementById('backupFile').addEventListener('change',async e=>{
+ const f=e.target.files&&e.target.files[0], status=document.getElementById('backupStatus'), summary=document.getElementById('summary');
+ summary.classList.add('hidden'); if(!f){status.textContent='No backup selected.';return;}
+ try{
+  const obj=JSON.parse(await f.text()), data=obj&&obj.data;
+  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Backup must contain a data object.');
+  const parse=(k)=>{try{return JSON.parse(data[k]||'null')}catch{return null}};
+  const tournaments=parse('brklive_tournaments')||[];
+  const matches=parse('brklive_matches')||[];
+  const cricket=parse('brklive_cricket_tournaments')||[];
+  const football=parse('brklive_football_tournaments')||[];
+  const cricketMatches=parse('brklive_cricket_matches')||[];
+  const footballMatches=parse('brklive_football_matches')||[];
+  const lines=[
+   'File: '+f.name,'Exported: '+(obj.exportedAt||'not specified'),'Website: '+(obj.website||'not specified'),
+   'Browser keys: '+Object.keys(data).length,
+   'Combined tournaments: '+(Array.isArray(tournaments)?tournaments.length:'invalid'),
+   'Cricket tournaments: '+(Array.isArray(cricket)?cricket.length:'invalid'),
+   'Football tournaments: '+(Array.isArray(football)?football.length:'invalid'),
+   'Combined matches: '+(Array.isArray(matches)?matches.length:'invalid'),
+   'Cricket matches: '+(Array.isArray(cricketMatches)?cricketMatches.length:'invalid'),
+   'Football matches: '+(Array.isArray(footballMatches)?footballMatches.length:'invalid'),
+   'Selected theme: '+(data.brklive19_selected_theme||'not present'),
+   'Live score record: '+(data.brklive19_liveScore?'present':'not present'),
+   'Match-state records: '+Object.keys(data).filter(k=>k.startsWith('brklive19_match_state_')).length
+  ];
+  status.textContent='Backup JSON parsed successfully. No data has been uploaded.';status.className='status ok';
+  summary.textContent=lines.join('\n');summary.classList.remove('hidden');
+ }catch(err){status.textContent='Backup validation failed: '+err.message;status.className='status bad';}
+});
+})();
+</script></body></html>
